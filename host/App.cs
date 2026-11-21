@@ -190,6 +190,12 @@ sealed class App : ApplicationContext
         story.DropDownItems.Add("Restart story", null, (_, _) => RestartStory());
         m.Items.Add(story);
 
+        var style = new ToolStripMenuItem("Style");
+        string eng = (string)settings.Values["engine"] ?? "both";
+        foreach (var (id, label) in new[] { ("both", "Both (classic and flames)"), ("classic", "Classic fractals"), ("flames", "Fractal flames") })
+            style.DropDownItems.Add(new ToolStripMenuItem(label, null, (_, _) => ApplySettings(new JsonObject { ["engine"] = id })) { Checked = eng == id });
+        m.Items.Add(style);
+
         var mode = new ToolStripMenuItem("Monitors");
         foreach (var (id, label) in new[] { ("span", "Span (one image across all)"), ("mirror", "Mirror (same on each)"), ("independent", "Independent (different on each)") })
             mode.DropDownItems.Add(new ToolStripMenuItem(label, null, (_, _) => ApplySettings(new JsonObject { ["mode"] = id })) { Checked = settings.Mode == id });

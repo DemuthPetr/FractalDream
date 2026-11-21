@@ -1,0 +1,9 @@
+{ "name": "Flame voyage", "description": "A slow montage in the style of fractal-art trip videos: glowing flame filaments, mandala blooms, nebula tunnels and bubble worlds. About 16 minutes.",
+  "phases": [
+    { "name": "veils", "duration": 150, "ramp": 40, "fx": { "flames": 1, "intensity": 1.0, "saturation": 1.2, "drift": 0.2, "rotSpeed": 0.03, "hueSpeed": 0.01, "morphRate": 0.8, "trail": 0.7 } },
+    { "name": "mandala bloom", "duration": 150, "ramp": 45, "fx": { "flames": 0.5, "intensity": 1.05, "saturation": 1.35, "symMix": 1, "sym": 8, "breathing": 0.3, "spiral": 0.2, "rotSpeed": 0.05, "hueSpeed": 0.03, "zoomSpeed": 0.05, "morphRate": 1.0, "trail": 0.75 } },
+    { "name": "nebula tunnel", "duration": 150, "ramp": 45, "fx": { "flames": 1, "intensity": 1.1, "saturation": 1.3, "tunnel": 0.6, "spiral": 0.25, "zoomSpeed": 0.15, "rotSpeed": 0.06, "hueSpeed": 0.04, "morphRate": 1.3, "trail": 0.85 } },
+    { "name": "bubble worlds", "duration": 150, "ramp": 45, "fx": { "flames": 0.15, "intensity": 1.0, "saturation": 1.3, "breathing": 0.25, "drift": 0.25, "zoomSpeed": 0.06, "rotSpeed": 0.02, "hueSpeed": 0.02, "morphRate": 0.9, "trail": 0.65 } },
+    { "name": "starburst", "duration": 120, "ramp": 30, "fx": { "flames": 0.8, "intensity": 1.2, "saturation": 1.5, "symMix": 1, "sym": 12, "flash": 0.1, "spiral": 0.4, "zoomSpeed": 0.2, "rotSpeed": 0.1, "hueSpeed": 0.07, "morphRate": 1.8, "trail": 0.88 } },
+    { "name": "drifting filaments", "duration": 240, "ramp": 90, "fx": { "flames": 1, "intensity": 0.95, "saturation": 1.15, "drift": 0.3, "rotSpeed": 0.02, "hueSpeed": 0.015, "zoomSpeed": 0.03, "morphRate": 0.7, "trail": 0.8 } }
+  ] }

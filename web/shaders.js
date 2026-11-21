@@ -13,6 +13,7 @@ void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
 //   g1 = [w_kali, w_julia, w_sin, w_swirl]
 //   g2 = [sym, rotation, iterations(0..1), trapShape(0..1)]
 //   g3 = [paletteHue, paletteSpread, paletteContrast, glowWidth]
+//   g4 = [w_bubbles, inversionRadius, -, -]
 // Story fx:
 //   fxA = intensity, saturation, breathing, drift
 //   fxB = tunnel, spiral, lattice, symMix
@@ -27,8 +28,8 @@ uniform vec4 uViewRect;   // this screen's part of the whole field (0..1)
 uniform float uAspect;    // whole field width / height
 uniform float uTime;
 uniform float uMorph;
-uniform vec4 uGA[4];
-uniform vec4 uGB[4];
+uniform vec4 uGA[5];
+uniform vec4 uGB[5];
 uniform vec4 uFxA, uFxB, uFxC, uFxD;
 uniform float uBright;
 
@@ -59,6 +60,7 @@ void main() {
   vec4 g1 = mix(uGA[1], uGB[1], uMorph);
   vec4 g2 = mix(uGA[2], uGB[2], uMorph);
   vec4 g3 = mix(uGA[3], uGB[3], uMorph);
+  vec4 g4 = mix(uGA[4], uGB[4], uMorph);
 
   // --- coordinate chain: rotate -> breathing -> drift -> spiral -> tunnel -> lattice -> zoom -> kaleidoscope
   p = rot(uFxC.y + g2.y) * p;
@@ -83,9 +85,13 @@ void main() {
   p = mix(pa, pb, uMorph);
 
   // --- iterate: blend of Kali fold, Julia, sinusoidal and swirl variations, with orbit trap
-  vec4 w = g1 / max(dot(g1, vec4(1.0)), 1e-4);
+  float wsum = max(dot(g1, vec4(1.0)) + g4.x, 1e-4);
+  vec4 w = g1 / wsum;
+  float wb = g4.x / wsum;
   vec2 z = p, c = g0.xy;
   float trap = 1e9, acc = 0.0, iters = 0.0;
+  float bmix = smoothstep(0.2, 0.5, wb), bs = 1.0, btrap = 1e9;
+  float px = length(fwidth(p)) + 1e-6;                     // one pixel in fractal units
   int n = 10 + int(g2.z * 14.0);
   for (int i = 0; i < 24; i++) {
     if (i >= n) break;
@@ -94,7 +100,14 @@ void main() {
     vec2 zj = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y);
     vec2 zs = sin(z * 1.4);
     vec2 zw = vec2(z.x * sin(d2) - z.y * cos(d2), z.x * cos(d2) + z.y * sin(d2));
-    z = w.x * zk + w.y * zj + w.z * zs + w.w * zw + c;
+    // bubbles: Apollonian-style fold into a cell + circle inversion (no +c, so the gasket survives)
+    vec2 zb = -1.0 + 2.0 * fract(0.5 * z + 0.5);
+    float rb = max(dot(zb, zb), 0.03), kb = g4.y / rb;
+    btrap = min(btrap, rb);
+    zb *= kb;
+    bs *= mix(1.0, kb, bmix);
+    vec2 zo = (w.x * zk + w.y * zj + w.z * zs + w.w * zw) / max(1.0 - wb, 1e-4) + c;
+    z = mix(zo, zb, bmix);
     if (dot(z, z) > 256.0) break;
     float dc = abs(length(z) - g0.z);                     // ring trap
     float dl = min(abs(z.x), abs(z.y));                   // cross trap
@@ -109,6 +122,15 @@ void main() {
   float t = acc * 0.06 + trap * 1.5 + uFxC.z;
   vec3 col = palette(t, g3) * (glow + acc * 0.08);
   col += palette(t + 0.5, g3) * 0.06 * iters / float(n);
+  if (bmix > 0.0) {
+    // bubbles: circle outlines from the Apollonian distance estimate, fills coloured by depth
+    float de = 0.25 * abs(z.y) / bs;
+    float edge = exp(-de / px * 0.6);
+    float depth = log(bs) * 0.12;
+    vec3 fill = palette(depth + 0.15 * log(btrap + 1e-3) + uFxC.z, g3);
+    vec3 bc = fill * (0.25 + 0.55 * exp(-btrap * 2.0)) + palette(depth + 0.5, g3) * edge * 2.2;
+    col = mix(col, bc, bmix);
+  }
   col = col / (1.0 + col * 0.6);                          // soft tone-map
   col *= uFxA.x * uBright;
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
@@ -131,6 +153,8 @@ uniform sampler2D uPrev;
 uniform vec4 uViewRect;
 uniform float uTrail;
 uniform float uChroma;
+uniform sampler2D uFlame;
+uniform float uMix;       // 0 = classic fractal, 1 = flame
 
 vec2 zoomed(vec2 local, float k) {
   vec2 f = uViewRect.xy + local * uViewRect.zw;
@@ -139,13 +163,177 @@ vec2 zoomed(vec2 local, float k) {
 }
 
 void main() {
-  vec3 n = texture(uNew, vUv).rgb;
+  vec3 n = mix(texture(uNew, vUv).rgb, texture(uFlame, vUv).rgb, uMix);
   float k = 0.993;
   float ch = uChroma * 0.004;
   vec3 o = vec3(texture(uPrev, zoomed(vUv, k - ch)).r,
                 texture(uPrev, zoomed(vUv, k)).g,
                 texture(uPrev, zoomed(vUv, k + ch)).b) * 0.985;
   fragColor = vec4(mix(n, max(o, n * 0.5), uTrail), 1.0);
+}`;
+
+// ---------- fractal flames ----------
+// Chaos game step (transform feedback): aState = (x, y, colour, age) -> vState. Also plots the point.
+// uX: 5 transforms x 7 vec4: [a b d e] [c f prob colour] [20 variation weights]; uCum = cumulative probs.
+SHADERS.flameVert = `#version 300 es
+precision highp float;
+precision highp int;
+in vec4 aState;
+out vec4 vState;
+out vec3 vColor;
+
+uniform vec4 uX[35];
+uniform vec4 uCum;        // cumulative probabilities of transforms 0..3 (w = total)
+uniform vec4 uSym;        // sym order, mirror, symShare, finalOn
+uniform vec4 uPal;        // hue, spread, contrast, huePhase
+uniform vec4 uCam;        // scale, rotation, centre x, centre y
+uniform vec4 uWarp;       // breathing, drift, spiral, time
+uniform vec4 uCopies;     // tunnel share, lattice share, forced sym, forced share
+uniform vec4 uViewRect;
+uniform float uAspect;
+uniform uint uFrame;
+uniform int uSteps;
+
+const float PI = 3.14159265359;
+
+uint seed;
+uint pcg() { seed = seed * 747796405u + 2891336453u; uint w = ((seed >> ((seed >> 28u) + 4u)) ^ seed) * 277803737u; return (w >> 22u) ^ w; }
+float rnd() { return float(pcg()) * (1.0 / 4294967296.0); }
+mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
+
+vec2 variation(int k, vec2 p) {
+  float x = p.x, y = p.y;
+  float r2 = dot(p, p) + 1e-9, r = sqrt(r2), th = atan(x, y), ph = atan(y, x);
+  if (k == 0) return p;
+  if (k == 1) return sin(p);
+  if (k == 2) return p / r2;
+  if (k == 3) { float s = sin(r2), c = cos(r2); return vec2(x * s - y * c, x * c + y * s); }
+  if (k == 4) return vec2((x - y) * (x + y), 2.0 * x * y) / r;
+  if (k == 5) return vec2(th / PI, r - 1.0);
+  if (k == 6) return r * vec2(sin(th + r), cos(th - r));
+  if (k == 7) return r * vec2(sin(th * r), -cos(th * r));
+  if (k == 8) return th / PI * vec2(sin(PI * r), cos(PI * r));
+  if (k == 9) return vec2(cos(th) + sin(r), sin(th) - cos(r)) / r;
+  if (k == 10) return vec2(sin(th) / r, r * cos(th));
+  if (k == 11) return vec2(sin(th) * cos(r), cos(th) * sin(r));
+  if (k == 12) { float a = ph * 0.5 + (rnd() < 0.5 ? 0.0 : PI); return sqrt(r) * vec2(cos(a), sin(a)); }
+  if (k == 13) return p * (4.0 / (r2 + 4.0));
+  if (k == 14) return p * (2.0 / (r + 1.0));
+  if (k == 15) return vec2(sin(x), y);
+  if (k == 16) { float cy = cos(y); return vec2(sin(x) / (abs(cy) < 1e-3 ? 1e-3 : cy), tan(y)); }
+  if (k == 17) return p / (abs(x * x - y * y) + 1e-3);
+  if (k == 18) return vec2(y, x) * (2.0 / (r + 1.0));
+  if (k == 19) return exp(x - 1.0) * vec2(cos(PI * y), sin(PI * y));
+  return p;
+}
+
+vec2 xform(int t, vec2 p) {
+  int o = t * 7;
+  vec4 A = uX[o], B = uX[o + 1];
+  vec2 q = vec2(A.x * p.x + A.y * p.y + B.x, A.z * p.x + A.w * p.y + B.y);
+  vec2 acc = vec2(0.0);
+  for (int j = 0; j < 5; j++) {
+    vec4 w = uX[o + 2 + j];
+    if (w.x != 0.0) acc += w.x * variation(j * 4, q);
+    if (w.y != 0.0) acc += w.y * variation(j * 4 + 1, q);
+    if (w.z != 0.0) acc += w.z * variation(j * 4 + 2, q);
+    if (w.w != 0.0) acc += w.w * variation(j * 4 + 3, q);
+  }
+  return acc;
+}
+
+void main() {
+  seed = uint(gl_VertexID) * 1664525u ^ (uFrame * 2654435761u + 1013904223u);
+  pcg();
+  vec2 p = aState.xy;
+  float col = aState.z, age = aState.w;
+  bool fresh = age < 1.0 || rnd() < 0.002 || !(abs(p.x) < 1e4 && abs(p.y) < 1e4);
+  if (fresh) { p = vec2(rnd(), rnd()) * 2.0 - 1.0; col = rnd(); age = 0.0; }
+  int steps = fresh ? 16 : uSteps;
+  for (int i = 0; i < 24; i++) {
+    if (i >= steps) break;
+    float u = rnd();
+    if (u < uSym.z) {                                   // rotational symmetry copy
+      float k = uSym.x;
+      p = rot(2.0 * PI * floor(1.0 + rnd() * (k - 1.0)) / k) * p;
+      if (uSym.y > 0.5 && rnd() < 0.5) p.x = -p.x;
+    } else if (u < uSym.z + uCopies.w) {                // story: forced symmetry
+      float k = max(uCopies.z, 2.0);
+      p = rot(2.0 * PI * floor(1.0 + rnd() * (k - 1.0)) / k) * p;
+    } else if (u < uSym.z + uCopies.w + uCopies.x) {    // story: tunnel = nested shrinking copies
+      p = rot(0.35) * p * 0.62;
+    } else if (u < uSym.z + uCopies.w + uCopies.x + uCopies.y) { // story: lattice = shifted copies
+      p += (floor(vec2(rnd(), rnd()) * 3.0) - 1.0) * 1.7;
+    } else {
+      float pick = rnd() * uCum.w;
+      int t = pick < uCum.x ? 0 : pick < uCum.y ? 1 : pick < uCum.z ? 2 : 3;
+      p = xform(t, p);
+      col = (col + uX[t * 7 + 1].w) * 0.5;
+    }
+    if (!(abs(p.x) < 1e4 && abs(p.y) < 1e4)) { p = vec2(rnd(), rnd()) * 2.0 - 1.0; age = 0.0; }
+  }
+  age += float(steps);
+  vState = vec4(p, col, age);
+
+  vec2 q = uSym.w > 0.5 ? xform(4, p) : p;
+  // camera -> story warps -> field -> this screen
+  q = rot(uCam.y) * ((q - uCam.zw) * uCam.x);
+  float r = length(q);
+  q *= 1.0 - uWarp.x * 0.15 * sin(uWarp.w * 0.9 - r * 2.2);
+  q -= uWarp.y * 0.18 * vec2(sin(q.y * 2.1 + uWarp.w * 0.31), cos(q.x * 1.7 - uWarp.w * 0.27));
+  if (uWarp.z > 0.0) q = rot(-uWarp.z * 1.6 * log(length(q) + 1e-4) + uWarp.z * uWarp.w * 0.25) * q;
+  vec2 field = q / (2.0 * vec2(uAspect, 1.0)) + 0.5;
+  vec2 local = (field - uViewRect.xy) / uViewRect.zw;
+  bool ok = age > 8.0 && abs(q.x) < 1e3 && abs(q.y) < 1e3;
+  gl_Position = ok ? vec4(local * 2.0 - 1.0, 0.0, 1.0) : vec4(9.0, 9.0, 0.0, 1.0);
+  gl_PointSize = 1.0;
+  vec3 d = vec3(0.0, 0.33, 0.67) * uPal.y + uPal.x;
+  vColor = clamp(0.5 + 0.5 * uPal.z * cos(2.0 * PI * (col * 0.9 + uPal.w + d)), 0.0, 1.0);
+}`;
+
+SHADERS.flameFrag = `#version 300 es
+precision highp float;
+in vec3 vColor;
+out vec4 fragColor;
+void main() { fragColor = vec4(vColor, 1.0); }`;
+
+// Used with blendFunc(ZERO, CONSTANT_COLOR) to decay the accumulation buffer in place.
+SHADERS.zero = `#version 300 es
+precision highp float;
+out vec4 fragColor;
+void main() { fragColor = vec4(0.0); }`;
+
+// Log-density tone map + the same colour chain as the fractal pass.
+SHADERS.flameTone = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uAcc;
+uniform float uMean;      // average hits per pixel if spread over the whole field
+uniform vec4 uViewRect;
+uniform float uAspect, uTime, uBright;
+uniform vec4 uFxA, uFxC, uFxD;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void main() {
+  vec4 a = texture(uAcc, vUv);
+  vec3 col = vec3(0.0);
+  if (a.a > 1e-3) {
+    float dens = a.a / max(uMean, 1e-4);
+    float v = clamp(log(1.0 + dens * 3.0) / log(1.0 + 3.0 * 40.0), 0.0, 1.0);
+    float vg = pow(v, 0.55);
+    col = a.rgb / a.a * vg * 1.7 + vec3(pow(vg, 5.0) * 0.5);
+  }
+  col = col / (1.0 + col * 0.35);
+  col *= uFxA.x * uBright;
+  float lum = dot(col, vec3(0.299, 0.587, 0.114));
+  col = max(mix(vec3(lum), col, uFxA.y), 0.0);
+  col += (hash(vUv * 1000.0 + fract(uTime)) - 0.5) * uFxD.y * 0.25;
+  col += vec3(uFxC.w);
+  col *= 1.0 - uFxD.x;
+  vec2 uv = uViewRect.xy + vUv * uViewRect.zw;
+  vec2 vv = (uv - 0.5) * vec2(uAspect, 1.0);
+  col *= 1.0 - uFxD.w * smoothstep(0.35, 1.2, length(vv) / max(uAspect, 1.0) * 1.6);
+  fragColor = vec4(col, 1.0);
 }`;
 
 SHADERS.copy = `#version 300 es

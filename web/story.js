@@ -18,6 +18,7 @@ const Story = (() => {
     fade: 0.0,        // 1 = black
     noise: 0.0,       // film grain
     trail: -1,        // -1 = use the setting
+    flames: -1,       // share of genomes drawn as fractal flames (-1 = use the setting)
     zoomSpeed: 0.05,  // rate keys: integrated over time
     rotSpeed: 0.02,
     hueSpeed: 0.01,

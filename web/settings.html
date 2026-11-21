@@ -79,6 +79,12 @@
   <label class="row"><span class="name">Trails</span><input type="range" id="trail" min="0" max="0.95" step="0.01"><output></output></label>
 
   <h2>Look</h2>
+  <div class="modes">
+    <label><input type="radio" name="engine" value="both"> Both <small>classic fractals and fractal flames, alternating</small></label>
+    <label><input type="radio" name="engine" value="classic"> Classic <small>escape-time fractals, mandalas, bubbles</small></label>
+    <label><input type="radio" name="engine" value="flames"> Flames <small>glowing filaments, like Electric Sheep</small></label>
+  </div>
+  <label class="row" id="flameShareRow"><span class="name">Share of flames</span><input type="range" id="flameShare" min="0" max="1" step="0.05"><output></output></label>
   <label class="row"><span class="name">Brightness</span><input type="range" id="brightness" min="0.2" max="1.8" step="0.05"><output></output></label>
   <label class="row"><span class="name">Vignette</span><input type="range" id="vignette" min="0" max="1" step="0.05"><output></output></label>
 
@@ -114,7 +120,7 @@ const fmt = {
   speed: (v) => v.toFixed(2) + '×', holdSeconds: (v) => v + ' s', morphSeconds: (v) => v + ' s',
   trail: (v) => Math.round(v * 100) + '%', brightness: (v) => Math.round(v * 100) + '%',
   vignette: (v) => Math.round(v * 100) + '%', renderScale: (v) => Math.round(v * 100) + '%',
-  fps: (v) => v + '', storyPace: (v) => v.toFixed(2) + '×',
+  fps: (v) => v + '', storyPace: (v) => v.toFixed(2) + '×', flameShare: (v) => Math.round(v * 100) + '%',
 };
 const sliders = Object.keys(fmt);
 
@@ -147,6 +153,8 @@ function render() {
   const cur = state.stories.find((x) => x.id === s.story);
   $('storyDesc').textContent = cur ? cur.description : 'Fractals morph endlessly without a scripted arc.';
   for (const r of document.querySelectorAll('input[name=mode]')) r.checked = r.value === s.mode;
+  for (const r of document.querySelectorAll('input[name=engine]')) r.checked = r.value === (s.engine || 'both');
+  $('flameShareRow').style.display = (s.engine || 'both') === 'both' ? '' : 'none';
   $('pauseWhenCovered').checked = !!s.pauseWhenCovered;
   $('startWithWindows').checked = !!state.startWithWindows;
   pushPreview();
@@ -167,6 +175,7 @@ $('restart').onclick = () => { change({ storyStart: Math.floor(Date.now() / 1000
 $('skip').onclick = () => { preview.contentWindow.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); send({ type: 'skip' }); };
 $('openStories').onclick = () => send({ type: 'openStoriesFolder' });
 for (const r of document.querySelectorAll('input[name=mode]')) r.addEventListener('change', (e) => change({ mode: e.target.value }));
+for (const r of document.querySelectorAll('input[name=engine]')) r.addEventListener('change', (e) => { change({ engine: e.target.value }); render(); });
 $('pauseWhenCovered').addEventListener('change', (e) => change({ pauseWhenCovered: e.target.checked }));
 $('startWithWindows').addEventListener('change', (e) => send({ type: 'startWithWindows', value: e.target.checked }));
 preview.addEventListener('load', pushPreview);
@@ -222,7 +231,7 @@ function onVideoMessage(d) {
     const size = i.size ? 'about ' + (i.size / 1e6).toFixed(i.size < 1e7 ? 1 : 0) + ' MB' : 'size unknown';
     $('videoConfirmText').innerHTML = 'Download <b>' + esc(i.title) + '</b>' + (i.uploader ? ' by ' + esc(i.uploader) : '') +
       ' from ' + esc(i.source || 'the web') + '?<br><span class="note">' + size + (i.duration ? ', ' + mmss(i.duration) + ' long' : '') +
-      '. Only the 360p video track is downloaded to a temp folder, analyzed and deleted.</span>';
+      '. Only the 360p video track is streamed and analyzed; nothing is saved.</span>';
     $('videoConfirm').hidden = false;
   } else if (d.type === 'videoStatus') {
     const s = d.status || {}, st = s.stage;
@@ -244,7 +253,7 @@ if (host) {
   // Plain browser: no host, use defaults and the built-in story list.
   for (const el of document.querySelectorAll('.hostonly')) el.style.display = 'none';
   state.settings = { speed: 1, holdSeconds: 12, morphSeconds: 8, trail: 0.55, brightness: 1, vignette: 0.5,
-                     renderScale: 0.6, fps: 30, story: '', storyStart: 0, storyPace: 1, mode: 'mirror' };
+                     renderScale: 0.6, fps: 30, story: '', storyStart: 0, storyPace: 1, mode: 'mirror', engine: 'both', flameShare: 0.5 };
   fetch('stories/index.json').then((r) => r.json()).then(async (ids) => {
     state.stories = await Promise.all(ids.map(async (id) => {
       const st = await (await fetch('stories/' + id + '.json')).json();

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fractal Dream video analyzer: turns a video (local file or URL) into a story JSON.
 
-Stdlib only. Needs ffmpeg + ffprobe, and yt-dlp for URLs (looked up on PATH, in
+Links are streamed (ffmpeg reads the media URL from yt-dlp; nothing is saved), with a temp-file\ndownload as fallback or with --download. Stdlib only. Needs ffmpeg + ffprobe, and yt-dlp for URLs (looked up on PATH, in
 %LOCALAPPDATA%\\FractalDream\\tools, next to this script in tools\\, and in WinGet\\Links).
 
   python -I analyze_video.py VIDEO_OR_URL [--name N] [--length X] [--fps F] [--window S]
@@ -14,6 +14,7 @@ error/cancelled; "done" carries the output path. Creating "<progress>.cancel" ca
 (SIGINT/SIGTERM too). Exit 0 = success (prints the story path), 1 = error, 2 = cancelled.
 """
 import argparse
+import bisect
 import colorsys
 import glob
 import json
@@ -107,17 +108,18 @@ class Runner:
 
     def __init__(self):
         self.cancelled = False
-        self.child = None
+        self.children = []
         self.lock = threading.Lock()
 
     def cancel(self):
         self.cancelled = True
         with self.lock:
-            if self.child and self.child.poll() is None:
-                try:
-                    self.child.kill()
-                except OSError:
-                    pass
+            for c in self.children:
+                if c.poll() is None:
+                    try:
+                        c.kill()
+                    except OSError:
+                        pass
 
     def check(self):
         if self.cancelled:
@@ -126,9 +128,10 @@ class Runner:
     def popen(self, cmd, **kw):
         self.check()
         env = dict(os.environ, PYTHONIOENCODING='utf-8')
-        p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW, env=env, **kw)
+        kw.setdefault('stdin', subprocess.DEVNULL)
+        p = subprocess.Popen(cmd, creationflags=NO_WINDOW, env=env, **kw)
         with self.lock:
-            self.child = p
+            self.children = [c for c in self.children if c.poll() is None] + [p]
         if self.cancelled:
             self.cancel()
         return p
@@ -249,11 +252,46 @@ def probe_duration(path):
         return 0.0
 
 
-def decode_frames(path, fps):
-    cmd = [need('ffmpeg'), '-nostdin', '-v', 'error', '-i', path, '-an', '-sn', '-dn',
+def resolve_stream(url):
+    """Format id, headers, title and duration of the video track that will be streamed."""
+    d = json.loads(RUN.capture([need('yt-dlp'), '--no-playlist', '--no-warnings', '-f', FORMAT, '-J', url]))
+    fmt = d
+    if not d.get('url') and d.get('requested_formats'):
+        fmt = next((f for f in d['requested_formats'] if f.get('vcodec') not in (None, 'none')), d['requested_formats'][0])
+    if not fmt.get('url'):
+        raise Failure('Could not get a stream for this link.')
+    headers = fmt.get('http_headers') or d.get('http_headers') or {}
+    return fmt.get('format_id') or FORMAT, headers, d.get('title') or url, float(d.get('duration') or 0)
+
+
+def stream_frames(url, format_id, fps):
+    """yt-dlp writes the video to a pipe and ffmpeg decodes it: no file on disk, and yt-dlp's own
+    downloader is not throttled to playback speed the way a plain HTTP stream is."""
+    yt = RUN.popen([need('yt-dlp'), '--no-playlist', '--no-warnings', '--quiet', '--no-part', '-f', format_id,
+                    '-o', '-', url], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    err = []
+    threading.Thread(target=lambda: err.append(yt.stderr.read()), daemon=True).start()
+    try:
+        yield from decode_frames('pipe:0', fps, feed=yt)
+    finally:
+        if yt.poll() is None:
+            yt.kill()
+        yt.wait()
+    RUN.check()
+
+
+def decode_frames(path, fps, headers=None, feed=None):
+    net = []
+    if re.match(r'^https?://', path, re.I):
+        net = ['-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_on_network_error', '1', '-reconnect_delay_max', '10']
+        if headers:
+            net += ['-headers', ''.join(f'{k}: {v}\r\n' for k, v in headers.items())]
+    cmd = [need('ffmpeg'), '-nostdin', '-v', 'error', *net, '-i', path, '-an', '-sn', '-dn',
            '-vf', f'fps={fps},scale={W}:{H}:force_original_aspect_ratio=increase:flags=area,crop={W}:{H}',
            '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']
-    p = RUN.popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    p = RUN.popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **({'stdin': feed.stdout} if feed else {}))
+    if feed:
+        feed.stdout.close()     # ffmpeg owns the pipe now
     err = []
     threading.Thread(target=lambda: err.append(p.stderr.read()), daemon=True).start()
     count = 0
@@ -389,7 +427,7 @@ def symmetry(l):
 
 
 class Frame:
-    __slots__ = ('lum', 'sat', 'hx', 'hy', 'detail', 'diff', 'zoom', 'rot', 'conf', 'sym', 'symScore')
+    __slots__ = ('lum', 'sat', 'hx', 'hy', 'detail', 'diff', 'zoom', 'rot', 'conf', 'sym', 'symScore', 'dark', 'peak')
 
 
 def measure(rgb, prev_l):
@@ -407,6 +445,9 @@ def measure(rgb, prev_l):
         hy += s * math.sin(2 * math.pi * h)
     f = Frame()
     f.lum = sum(l) / n
+    srt = sorted(l)
+    f.dark = bisect.bisect_left(srt, 0.06) / n                  # share of near-black background
+    f.peak = srt[int(n * 0.97)] / max(f.lum, 0.01)               # bright filaments vs the average
     f.sat = ssum / n
     f.hx, f.hy = hx / n, hy / n
     det = 0.0
@@ -499,7 +540,13 @@ def window_effects(fr, fps, base_diff, base_detail):
             order = o
             sym_strength = mean(f.symScore for f in fr if f.sym == o) * counts[o] / len(fr)
 
+    # fractal-flame look: mostly black background with thin, much brighter filaments
+    dark = mean(f.dark for f in fr)
+    peak = mean(f.peak for f in fr)
+    flames = clamp((dark - 0.15) * 2.0, 0, 1) * clamp((peak - 2.0) / 3.0, 0, 1)
+
     fx = {
+        'flames': round(flames, 2),
         'intensity': clamp(0.55 + 1.1 * lum, 0.4, 1.3),
         'saturation': clamp(0.35 + 1.5 * sat, 0.3, 1.6),
         'breathing': clamp((lum_std - 0.02) * 8, 0, 0.6),
@@ -522,7 +569,7 @@ def window_effects(fr, fps, base_diff, base_detail):
 
 
 # Typical range of each key, to make distances comparable.
-SCALE = {'intensity': 0.9, 'saturation': 1.3, 'breathing': 0.6, 'drift': 0.65, 'tunnel': 0.9, 'spiral': 0.7,
+SCALE = {'flames': 1.0, 'intensity': 0.9, 'saturation': 1.3, 'breathing': 0.6, 'drift': 0.65, 'tunnel': 0.9, 'spiral': 0.7,
          'lattice': 0.6, 'symMix': 1.0, 'flash': 0.7, 'fade': 0.8, 'noise': 0.35, 'trail': 0.6,
          'zoomSpeed': 0.4, 'rotSpeed': 0.3, 'hueSpeed': 0.1, 'morphRate': 2.75}
 
@@ -575,6 +622,8 @@ def phase_name(fx):
         return 'tunnel'
     if fx['spiral'] > 0.35:
         return 'spiral'
+    if fx['flames'] > 0.6:
+        return 'filaments'
     if fx['symMix'] > 0.5 and fx['sym']:
         return f'mandala ({fx["sym"]}-fold)'
     if fx['lattice'] > 0.3:
@@ -651,25 +700,42 @@ def run(args, prog):
     tmp = None
     try:
         prog.write('start', 0, 'Starting', force=True)
+        need('ffmpeg')
+
+        def analyze(path, duration, lo, verb='Analyzing', source_frames=None):
+            expected = int(duration * args.fps) if duration else 0
+            prog.write('analyze', lo, verb, force=True)
+
+            def on_progress(i, total):
+                f = i / total if total else 0.0
+                prog.write('analyze', lo + (0.98 - lo) * min(1.0, f),
+                           f'{verb} {fmt_time(i / args.fps)}' + (f' of {fmt_time(total / args.fps)}' if total else ''))
+            fr = analyze_frames(source_frames if source_frames is not None else decode_frames(path, args.fps),
+                                expected, on_progress, RUN.check)
+            if expected and len(fr) < 0.9 * expected:
+                raise Failure(f'The video ended early ({fmt_time(len(fr) / args.fps)} of {fmt_time(duration)}).')
+            return fr
+
+        frames = None
         if is_url(src):
-            tmp = tempfile.mkdtemp(prefix='fractaldream-video-')
-            path, title = download(src, tmp, prog, 0.5)
-            source, lo = src, 0.5
+            source = src
+            if not args.download:   # stream: ffmpeg reads the video directly, nothing is saved
+                try:
+                    fmt_id, _, title, duration = resolve_stream(src)
+                    frames = analyze(src, duration, 0.0, 'Streaming and analyzing',
+                                     stream_frames(src, fmt_id, args.fps))
+                except Failure as e:
+                    RUN.check()
+                    prog.write('download', 0, f'Streaming failed ({e}); downloading instead', force=True)
+            if frames is None:
+                tmp = tempfile.mkdtemp(prefix='fractaldream-video-')
+                path, title = download(src, tmp, prog, 0.5)
+                frames = analyze(path, probe_duration(path), 0.5)
         else:
             if not os.path.isfile(src):
                 raise Failure(f'File not found: {src}')
-            path, title, source, lo = src, os.path.splitext(os.path.basename(src))[0], os.path.basename(src), 0.0
-        need('ffmpeg')
-        duration = probe_duration(path)
-        expected = int(duration * args.fps) if duration else 0
-        prog.write('analyze', lo, 'Analyzing', force=True)
-
-        def on_progress(i, total):
-            f = i / total if total else 0.0
-            prog.write('analyze', lo + (0.98 - lo) * min(1.0, f),
-                       f'Analyzing {fmt_time(i / args.fps)}' + (f' of {fmt_time(total / args.fps)}' if total else ''))
-
-        frames = analyze_frames(decode_frames(path, args.fps), expected, on_progress, RUN.check)
+            title, source = os.path.splitext(os.path.basename(src))[0], os.path.basename(src)
+            frames = analyze(src, probe_duration(src), 0.0)
         secs = len(frames) / args.fps
         name = args.name or title
         story = build_story(frames, args.fps, args.window, args.phases, args.length, name,
@@ -700,6 +766,7 @@ def main(argv=None):
     ap.add_argument('--phases', type=int, default=0, help='number of phases (default: about one per 45 s)')
     ap.add_argument('--out', help='output file (default: %%APPDATA%%\\FractalDream\\stories\\<name>.json)')
     ap.add_argument('--progress', help='progress file for the host app')
+    ap.add_argument('--download', action='store_true', help='for links: download to a temp file instead of streaming')
     ap.add_argument('--info', metavar='URL', help='print title, duration and download size as JSON')
     ap.add_argument('--check', action='store_true', help='print which tools are available as JSON')
     args = ap.parse_args(argv)

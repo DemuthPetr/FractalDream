@@ -28,6 +28,8 @@ sealed class AppSettings
         ["storyStart"] = 0,
         ["storyPace"] = 1.0,
         ["vignette"] = 0.5,
+        ["engine"] = "both",
+        ["flameShare"] = 0.5,
         // host only
         ["pauseWhenCovered"] = true,
     };

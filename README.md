@@ -6,9 +6,11 @@ Electric Sheep. Windows port of the KDE Plasma wallpaper of the same name.
 - Renders behind the desktop icons on every monitor: **Span** (one image across all), **Mirror**, or **Independent**.
 - **Stories**: looping arcs (onset → peak → afterglow, form constants, breakthrough…) that drive tunnels,
   spirals, lattices, breathing, flashes and colour.
-- **Trip-simulation stories** (Mushroom trip, Acid peak, Hyperspace, Salvia pull, Dark turn, Geometry ladder).
+- **Two engines**: classic escape-time fractals (mandalas, tunnels, bubbles in bubbles) and **fractal flames**
+  (glowing filaments, like Electric Sheep), mixed or on their own.
+- **Trip-simulation stories** (Mushroom trip, Acid peak, Hyperspace, Salvia pull, Dark turn, Geometry ladder, Flame voyage).
 - **Story from a video**: paste a YouTube link (or pick a file) in Settings and the analyzer turns its motion,
-  zoom, spin, colour, symmetry, flashes and darkness into a new story. It asks before downloading anything.
+  zoom, spin, colour, symmetry, flashes and darkness into a new story. Links are streamed, nothing is saved, and it shows the title and size first.
 - Pauses automatically on screens covered by a maximised or fullscreen window (games), and when the PC is locked.
 - Tray icon: settings with live preview, story picker, monitor mode, next fractal, pause, start with Windows.
 

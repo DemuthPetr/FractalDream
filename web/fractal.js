@@ -16,6 +16,8 @@ const DEFAULT_SETTINGS = {
   storyStart: 0,         // epoch seconds
   storyPace: 1.0,        // >1 = slower story
   vignette: 0.5,
+  engine: 'both',        // classic (escape-time) | flames | both
+  flameShare: 0.5,       // in 'both': fraction of genomes that are flames (a story's `flames` overrides)
 };
 
 // Per-instance data supplied by the host via the URL (never synced):
@@ -63,10 +65,10 @@ function genome(i) {
   const r = mulberry32((Math.imul(i, 2654435761) ^ salt) >>> 0);
   r(); r();
   // Variation weights: one dominant variation plus random small amounts of the others.
-  const w = [r() * 0.35, r() * 0.35, r() * 0.3, r() * 0.3];
-  const dom = r() < 0.5 ? 0 : Math.floor(r() * 4);
+  const w = [r() * 0.35, r() * 0.35, r() * 0.3, r() * 0.3, r() < 0.5 ? 0 : r() * 0.25];
+  const dom = r() < 0.4 ? 0 : r() < 0.3 ? 4 : Math.floor(r() * 4);
   w[dom] += 1.0;
-  const sum = w[0] + w[1] + w[2] + w[3];
+  const sum = w[0] + w[1] + w[2] + w[3] + w[4];
   // Constant c: Kali-friendly (negative quadrant) blended with a Julia-friendly ring.
   const ka = [-(0.35 + r() * 0.75), -(0.15 + r() * 0.85)];
   const ja = r() * Math.PI * 2, jr = 0.62 + r() * 0.2;
@@ -77,10 +79,30 @@ function genome(i) {
     w[0], w[1], w[2], w[3],
     SYMS[Math.floor(r() * SYMS.length)], r() * Math.PI * 2, r(), r() < 0.7 ? 0 : r(),
     r(), 0.25 + r() * 0.75, 0.75 + r() * 0.35, 0.6 + r() * 0.9,
+    w[4], 0.9 + r() * 0.5, 0, 0,                       // bubbles: weight, inversion radius
   ]);
   if (genomeCache.size > 64) genomeCache.clear();
   genomeCache.set(key, g);
   return g;
+}
+
+// Flames: own genome stream (same index, different seed), and a per-index engine choice.
+const flameCache = new Map();
+function flameGenome(i) {
+  const salt = settings.mode === 'independent' ? (instance.screen + 1) * 0x9E3779B1 : 0;
+  const key = i + ':' + salt;
+  if (!flameCache.has(key)) {
+    if (flameCache.size > 32) flameCache.clear();
+    flameCache.set(key, Flame.genome((Math.imul(i, 2654435761) ^ salt ^ 0x5F1A3E) >>> 0));
+  }
+  return flameCache.get(key);
+}
+function isFlame(i, fx) {
+  if (!flamesOk || settings.engine === 'classic') return 0;
+  if (settings.engine === 'flames') return 1;
+  const salt = settings.mode === 'independent' ? (instance.screen + 1) * 0x9E3779B1 : 0;
+  const share = fx.flames >= 0 ? fx.flames : settings.flameShare;
+  return mulberry32((Math.imul(i, 0x85EBCA6B) ^ salt ^ 0x2C1B3C6D) >>> 0)() < share ? 1 : 0;
 }
 
 // ---------- time / story ----------
@@ -111,6 +133,7 @@ const canvas = document.getElementById('c');
 const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: false, powerPreference: 'low-power' });
 if (!gl) document.body.innerHTML = '<p style="color:#fff;font:16px sans-serif;padding:2em">WebGL2 is not available.</p>';
 const halfFloat = gl && !!gl.getExtension('EXT_color_buffer_float');
+const flamesOk = halfFloat;   // the flame accumulation buffer needs a float render target
 
 function compile(type, src) {
   const s = gl.createShader(type);
@@ -119,11 +142,12 @@ function compile(type, src) {
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
   return s;
 }
-function program(fsrc) {
+function program(fsrc, vsrc, attrib, feedback) {
   const p = gl.createProgram();
-  gl.attachShader(p, compile(gl.VERTEX_SHADER, SHADERS.vert));
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vsrc || SHADERS.vert));
   gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fsrc));
-  gl.bindAttribLocation(p, 0, 'aPos');
+  gl.bindAttribLocation(p, 0, attrib || 'aPos');
+  if (feedback) gl.transformFeedbackVaryings(p, feedback, gl.SEPARATE_ATTRIBS);
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
   const u = {};
@@ -135,8 +159,9 @@ function program(fsrc) {
   return { p, u };
 }
 
-let progFractal, progTrail, progCopy;
-const targets = { w: 0, h: 0, fractal: null, fb: [null, null], cur: 0, fresh: true };
+let progFractal, progTrail, progCopy, progFlame, progZero, progTone;
+const targets = { w: 0, h: 0, fractal: null, flame: null, acc: null, fb: [null, null], cur: 0, fresh: true };
+const flameState = { n: 0, bufs: [], vaos: [], tf: null, cur: 0, frame: 0, active: false };
 
 function makeTarget(w, h) {
   const tex = gl.createTexture();
@@ -163,7 +188,9 @@ function resize() {
   const w = Math.max(1, Math.round(W * s)), h = Math.max(1, Math.round(H * s));
   if (w !== targets.w || h !== targets.h) {
     freeTarget(targets.fractal); freeTarget(targets.fb[0]); freeTarget(targets.fb[1]);
+    freeTarget(targets.flame); freeTarget(targets.acc);
     targets.fractal = makeTarget(w, h);
+    if (flamesOk) { targets.flame = makeTarget(w, h); targets.acc = makeTarget(w, h); flameState.active = false; }
     targets.fb = [makeTarget(w, h), makeTarget(w, h)];
     targets.w = w; targets.h = h; targets.fresh = true;
   }
@@ -173,11 +200,113 @@ function init() {
   progFractal = program(SHADERS.fractal);
   progTrail = program(SHADERS.trail);
   progCopy = program(SHADERS.copy);
+  if (flamesOk) {
+    progFlame = program(SHADERS.flameFrag, SHADERS.flameVert, 'aState', ['vState']);
+    progZero = program(SHADERS.zero);
+    progTone = program(SHADERS.flameTone);
+    flameState.tf = gl.createTransformFeedback();
+  }
   const vbo = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+}
+
+// Point buffers for the chaos game: about one point per field pixel at render scale.
+function ensureFlamePoints(fieldPixels) {
+  const n = Math.max(200000, Math.min(2500000, Math.round(fieldPixels * 1.0 / 50000) * 50000));
+  if (n === flameState.n) return;
+  for (const b of flameState.bufs) gl.deleteBuffer(b);
+  for (const v of flameState.vaos) gl.deleteVertexArray(v);
+  const init = new Float32Array(n * 4);   // age 0 -> every point is re-seeded on its first step
+  flameState.bufs = []; flameState.vaos = [];
+  for (let i = 0; i < 2; i++) {
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, init, gl.DYNAMIC_COPY);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+    flameState.bufs.push(b); flameState.vaos.push(vao);
+  }
+  gl.bindVertexArray(null);
+  flameState.n = n;
+}
+
+const lerpArr = (a, b, m, out) => { for (let i = 0; i < out.length; i++) out[i] = a[i] + (b[i] - a[i]) * m; return out; };
+const flameX = new Float32Array(Flame.NT * Flame.TV * 4);
+
+function drawFlame(fA, fB, m, fx, vr, aspect, t) {
+  const M = Flame.META, dom = m < 0.5 ? fA : fB;
+  const fieldPixels = targets.w * targets.h / Math.max(1e-3, vr[2] * vr[3]);
+  ensureFlamePoints(fieldPixels);
+  lerpArr(fA.subarray(0, flameX.length), fB.subarray(0, flameX.length), m, flameX);
+  const cum = [0, 0, 0, 0];
+  let tot = 0;
+  for (let k = 0; k < 4; k++) { tot += flameX[k * Flame.TV * 4 + 6]; cum[k] = tot; }
+  const sym = dom[M], symShare = sym > 1 ? (sym - 1) / (sym - 1 + 2) : 0;
+  const finalOn = fA[M + 2] > 0.5 || fB[M + 2] > 0.5 ? 1 : 0;
+  const scale = Math.exp(Math.log(fA[M + 8]) + (Math.log(fB[M + 8]) - Math.log(fA[M + 8])) * m);
+  const decay = 0.82, steps = 2;
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, targets.acc.fbo);
+  gl.viewport(0, 0, targets.w, targets.h);
+  if (!flameState.active) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); flameState.active = true; }
+  gl.enable(gl.BLEND);
+  // decay in place: dst = dst * decay
+  gl.blendFunc(gl.ZERO, gl.CONSTANT_COLOR);
+  gl.blendColor(decay, decay, decay, decay);
+  gl.useProgram(progZero.p);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  // chaos game step + additive splat
+  gl.blendFunc(gl.ONE, gl.ONE);
+  const u = progFlame.u;
+  gl.useProgram(progFlame.p);
+  gl.uniform4fv(u.uX, flameX);
+  gl.uniform4f(u.uCum, cum[0], cum[1], cum[2], cum[3]);
+  const forced = fx.sym > 1 ? fx.symMix * 0.45 : 0;
+  const tunnel = fx.tunnel * 0.22, lattice = fx.lattice * 0.18;
+  gl.uniform4f(u.uSym, sym, dom[M + 1], symShare, finalOn);
+  gl.uniform4f(u.uPal, fA[M + 4] + (fB[M + 4] - fA[M + 4]) * m, fA[M + 5] + (fB[M + 5] - fA[M + 5]) * m,
+    fA[M + 6] + (fB[M + 6] - fA[M + 6]) * m, fx.huePhase % 1);
+  gl.uniform4f(u.uCam, scale / Math.exp(0.55 * Math.sin(fx.zoomPhase)), -fx.rotPhase,
+    fA[M + 10] + (fB[M + 10] - fA[M + 10]) * m, fA[M + 11] + (fB[M + 11] - fA[M + 11]) * m);
+  gl.uniform4f(u.uWarp, fx.breathing, fx.drift, fx.spiral, t);
+  gl.uniform4f(u.uCopies, tunnel, lattice, fx.sym, forced);
+  gl.uniform4f(u.uViewRect, vr[0], 1 - vr[1] - vr[3], vr[2], vr[3]);
+  gl.uniform1f(u.uAspect, aspect);
+  gl.uniform1ui(u.uFrame, (flameState.frame++ * 7919 + instance.screen * 104729) >>> 0);
+  gl.uniform1i(u.uSteps, steps);
+  const cur = flameState.cur;
+  gl.bindVertexArray(flameState.vaos[cur]);
+  gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, flameState.tf);
+  gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, flameState.bufs[1 - cur]);
+  gl.beginTransformFeedback(gl.POINTS);
+  gl.drawArrays(gl.POINTS, 0, flameState.n);
+  gl.endTransformFeedback();
+  gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null);
+  gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
+  gl.bindVertexArray(null);
+  flameState.cur = 1 - cur;
+  gl.disable(gl.BLEND);
+
+  // tone map -> targets.flame
+  gl.bindFramebuffer(gl.FRAMEBUFFER, targets.flame.fbo);
+  gl.useProgram(progTone.p);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, targets.acc.tex);
+  const ut = progTone.u;
+  gl.uniform1i(ut.uAcc, 0);
+  gl.uniform1f(ut.uMean, flameState.n / (1 - decay) / fieldPixels);
+  gl.uniform4f(ut.uViewRect, vr[0], 1 - vr[1] - vr[3], vr[2], vr[3]);
+  gl.uniform1f(ut.uAspect, aspect);
+  gl.uniform1f(ut.uTime, t);
+  gl.uniform1f(ut.uBright, settings.brightness);
+  gl.uniform4f(ut.uFxA, fx.intensity, fx.saturation, fx.breathing, fx.drift);
+  gl.uniform4f(ut.uFxC, 0, 0, 0, fx.flash);
+  gl.uniform4f(ut.uFxD, fx.fade, fx.noise, fx.sym, settings.vignette);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 
 const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -208,8 +337,18 @@ function frame(nowMs) {
   const { vr, aspect } = fieldGeometry();
   const trail = fx.trail >= 0 ? fx.trail : settings.trail;
   const t = (s % 86400);
+  // Engine per genome: same engine -> interpolate genomes; different -> crossfade the two renders.
+  const eA = isFlame(idx + skip, fx), eB = isFlame(idx + skip + 1, fx);
+  const wFlame = eA + (eB - eA) * m;
 
-  // 1) fractal -> targets.fractal
+  // 1a) flames -> targets.flame
+  if (wFlame > 0.001) {
+    const fA = flameGenome(idx + skip), fB = flameGenome(idx + skip + 1);
+    // Morphing from a classic genome: hold the flame genome that is fading in.
+    drawFlame(eA ? fA : fB, eB ? fB : fA, eA && eB ? m : 0, fx, vr, aspect, t);
+  } else flameState.active = false;
+
+  // 1b) fractal -> targets.fractal
   gl.viewport(0, 0, targets.w, targets.h);
   gl.bindFramebuffer(gl.FRAMEBUFFER, targets.fractal.fbo);
   gl.useProgram(progFractal.p);
@@ -225,7 +364,7 @@ function frame(nowMs) {
   gl.uniform4f(u.uFxC, fx.zoomPhase % (Math.PI * 2), fx.rotPhase % (Math.PI * 2), fx.huePhase % 1, fx.flash);
   gl.uniform4f(u.uFxD, fx.fade, fx.noise, fx.sym, settings.vignette);
   gl.uniform1f(u.uBright, settings.brightness);
-  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  if (wFlame < 0.999) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
   // 2) blend with previous frame -> fb[cur]
   const prev = targets.fb[1 - targets.cur], out = targets.fb[targets.cur];
@@ -235,6 +374,9 @@ function frame(nowMs) {
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, prev.tex);
   gl.uniform1i(progTrail.u.uNew, 0);
   gl.uniform1i(progTrail.u.uPrev, 1);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, (targets.flame || targets.fractal).tex);
+  gl.uniform1i(progTrail.u.uFlame, 2);
+  gl.uniform1f(progTrail.u.uMix, flamesOk ? wFlame : 0);
   gl.uniform4f(progTrail.u.uViewRect, vr[0], 1 - vr[1] - vr[3], vr[2], vr[3]);
   gl.uniform1f(progTrail.u.uTrail, targets.fresh ? 0 : Math.min(0.97, trail));
   gl.uniform1f(progTrail.u.uChroma, 0.5 + fx.noise);
@@ -250,7 +392,7 @@ function frame(nowMs) {
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   targets.cur = 1 - targets.cur;
 
-  state = { idx: idx + skip, morph: m, fx, story: story ? story.name : '(none)' };
+  state = { idx: idx + skip, morph: m, fx, story: story ? story.name : '(none)', engine: wFlame > 0.5 ? 'flame' : 'classic', points: flameState.n };
 }
 
 // ---------- loop with FPS cap ----------
@@ -294,7 +436,7 @@ function applySettings(next) {
   const oldScale = settings.renderScale, oldMode = settings.mode;
   settings = Object.assign({}, settings, next);
   if (settings.renderScale !== oldScale) targets.w = 0;
-  if (settings.mode !== oldMode) genomeCache.clear();
+  if (settings.mode !== oldMode) { genomeCache.clear(); flameCache.clear(); }
   loadStory(settings.story);
 }
 
@@ -321,7 +463,7 @@ function updateDebug() {
   const fx = state.fx;
   dbg.textContent =
     `${fpsShown} fps  ${targets.w}x${targets.h}${halfFloat ? ' f16' : ''}\n` +
-    `genome ${state.idx}  morph ${state.morph.toFixed(2)}\n` +
+    `genome ${state.idx} (${state.engine}${state.engine === 'flame' ? ', ' + (state.points / 1e6).toFixed(1) + 'M points' : ''})  morph ${state.morph.toFixed(2)}\n` +
     `story ${state.story}${fx.phase ? '  phase "' + fx.phase + '"  t=' + fx.storyT.toFixed(0) + 's' : ''}\n` +
     ['tunnel', 'spiral', 'lattice', 'breathing', 'drift', 'flash', 'fade'].map((k) => `${k} ${(+fx[k]).toFixed(2)}`).join('  ');
 }
