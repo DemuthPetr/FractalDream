@@ -61,11 +61,38 @@ def find_tool(name):
     p = shutil.which(name)
     if p:
         return p
-    if local:   # winget links dir, may be missing from PATH of an already running parent
-        p = os.path.join(local, 'Microsoft', 'WinGet', 'Links', exe)
+    # A freshly installed tool may be missing from the PATH of an already running parent:
+    # read the current PATH from the registry, then look in winget's links and package folders.
+    for d in registry_path():
+        p = os.path.join(d, exe)
         if os.path.isfile(p):
             return p
+    if local:
+        winget = os.path.join(local, 'Microsoft', 'WinGet')
+        p = os.path.join(winget, 'Links', exe)
+        if os.path.isfile(p):
+            return p
+        hits = sorted(glob.glob(os.path.join(winget, 'Packages', '*', exe)) +
+                      glob.glob(os.path.join(winget, 'Packages', '*', '*', 'bin', exe)))
+        if hits:
+            return hits[0]
     return None
+
+
+def registry_path():
+    if os.name != 'nt':
+        return []
+    import winreg
+    out = []
+    for root, key in ((winreg.HKEY_CURRENT_USER, 'Environment'),
+                      (winreg.HKEY_LOCAL_MACHINE, r'SYSTEM\CurrentControlSet\Control\Session Manager\Environment')):
+        try:
+            with winreg.OpenKey(root, key) as k:
+                val = winreg.QueryValueEx(k, 'Path')[0]
+            out += [os.path.expandvars(x.strip('"')) for x in val.split(';') if x.strip()]
+        except OSError:
+            pass
+    return out
 
 
 def need(name):
@@ -264,9 +291,9 @@ def sample(l, taps):
     return [l[a] * wa + l[b] * wb + l[c] * wc + l[d] * wd for a, b, c, d, wa, wb, wc, wd in taps]
 
 
-# Zoom/rotation fit: which of 5x5 transforms of the previous frame best predicts this one.
-ZOOMS = [0.94, 0.97, 1.0, 1.03, 1.06]       # per frame; > 1 = content grows (zooming in)
-ROTS = [-10.0, -5.0, 0.0, 5.0, 10.0]        # degrees per frame
+# Zoom/rotation fit: which of 5x7 transforms of the previous frame best predicts this one.
+ZOOMS = [0.92, 0.96, 1.0, 1.04, 1.08]       # per frame; > 1 = content grows (zooming in)
+ROTS = [-18.0, -12.0, -6.0, 0.0, 6.0, 12.0, 18.0]   # degrees per frame
 GRID = [(x, y) for y in range(4, H - 4, 2) for x in range(6, W - 6, 2)]
 GRID_IDX = [y * W + x for x, y in GRID]
 
@@ -289,7 +316,7 @@ TRANSFORMS = _transforms()
 
 
 def _refine(e, i):
-    """Parabolic sub-step offset of the minimum at index i of a 5-entry error list."""
+    """Parabolic sub-step offset of the minimum at index i of an error list."""
     if i in (0, len(e) - 1):
         return 0.0
     den = e[i - 1] - 2 * e[i] + e[i + 1]
@@ -315,7 +342,7 @@ def motion_fit(prev, cur):
     er = [errs[zi * len(ROTS) + k] for k in range(len(ROTS))]
     z = _interp(ZOOMS, zi + _refine(ez, zi))
     r = _interp(ROTS, ri + _refine(er, ri))
-    ident = errs[2 * len(ROTS) + 2]
+    ident = errs[ZOOMS.index(1.0) * len(ROTS) + ROTS.index(0.0)]
     conf = (ident - errs[best]) / ident if ident > 1e-6 else 0.0
     return math.log(z), r, conf
 
@@ -437,11 +464,12 @@ def window_effects(fr, fps, base_diff, base_detail):
     sat = mean(f.sat for f in fr)
     moving = fr[1:] or fr
     cut_level = max(5 * base_diff, 0.08)
-    cuts = [f for f in moving if f.diff > cut_level]
+    is_cut = lambda f: f.diff > cut_level and f.conf < 0.3     # a big change the motion fit can't explain
+    cuts = [f for f in moving if is_cut(f)]
     motion = mean(min(f.diff / base_diff, 4.0) for f in moving)
     cut_rate = len(cuts) / secs
     detail = mean(f.detail for f in fr) / base_detail
-    fits = [f for f in moving if f.conf > 0.15 and f.diff <= cut_level]
+    fits = [f for f in moving if f.conf > 0.15 and not is_cut(f)]
     w = len(fits) / max(1, len(moving))
     zoom = mean(f.zoom for f in fits) * fps * w           # log zoom per second
     rot = mean(f.rot for f in fits) * fps / 360 * w       # revolutions per second
