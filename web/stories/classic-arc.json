@@ -1,0 +1,9 @@
+{ "name": "Classic arc", "description": "Onset, come-up, peak, plateau, comedown and afterglow. About 20 minutes.",
+  "phases": [
+    { "name": "onset", "duration": 120, "fx": { "intensity": 0.7, "saturation": 0.7, "drift": 0.1, "zoomSpeed": 0.03, "morphRate": 0.6 } },
+    { "name": "come-up", "duration": 180, "fx": { "intensity": 0.95, "saturation": 1.1, "breathing": 0.4, "drift": 0.35, "noise": 0.15, "zoomSpeed": 0.06, "hueSpeed": 0.02, "morphRate": 1.0 } },
+    { "name": "peak", "duration": 240, "ramp": 45, "fx": { "intensity": 1.15, "saturation": 1.35, "breathing": 0.8, "drift": 0.6, "tunnel": 0.45, "spiral": 0.35, "symMix": 1, "sym": 8, "flash": 0.03, "zoomSpeed": 0.12, "rotSpeed": 0.05, "hueSpeed": 0.05, "morphRate": 1.8, "trail": 0.8 } },
+    { "name": "plateau", "duration": 300, "fx": { "intensity": 1.05, "saturation": 1.2, "breathing": 0.5, "drift": 0.45, "lattice": 0.25, "zoomSpeed": 0.07, "hueSpeed": 0.03, "morphRate": 1.2, "trail": 0.7 } },
+    { "name": "comedown", "duration": 240, "fx": { "intensity": 0.85, "saturation": 0.9, "breathing": 0.2, "drift": 0.25, "zoomSpeed": 0.04, "morphRate": 0.8 } },
+    { "name": "afterglow", "duration": 150, "fx": { "intensity": 0.6, "saturation": 0.75, "drift": 0.12, "zoomSpeed": 0.02, "hueSpeed": 0.005, "morphRate": 0.5, "trail": 0.85 } }
+  ] }

@@ -1,0 +1,7 @@
+{ "name": "Form constants", "description": "Cycles through Klüver's four form constants: lattice, cobweb, tunnel, spiral.",
+  "phases": [
+    { "name": "lattice", "duration": 120, "ramp": 30, "fx": { "lattice": 0.8, "symMix": 1, "sym": 4, "drift": 0.3, "zoomSpeed": 0.04, "morphRate": 0.9 } },
+    { "name": "cobweb", "duration": 120, "ramp": 30, "fx": { "lattice": 0.3, "spiral": 0.2, "symMix": 1, "sym": 6, "breathing": 0.4, "drift": 0.2, "zoomSpeed": 0.05, "morphRate": 0.9 } },
+    { "name": "tunnel", "duration": 120, "ramp": 30, "fx": { "tunnel": 0.85, "symMix": 1, "sym": 8, "zoomSpeed": 0.15, "morphRate": 1.1, "trail": 0.8 } },
+    { "name": "spiral", "duration": 120, "ramp": 30, "fx": { "spiral": 0.8, "tunnel": 0.2, "symMix": 0.6, "sym": 5, "rotSpeed": 0.1, "zoomSpeed": 0.08, "morphRate": 1.0, "trail": 0.75 } }
+  ] }

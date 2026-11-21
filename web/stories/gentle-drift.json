@@ -1,0 +1,5 @@
+{ "name": "Gentle drift", "description": "Low-key ambient background. Soft colours, slow changes.",
+  "phases": [
+    { "name": "drift", "duration": 300, "ramp": 120, "fx": { "intensity": 0.75, "saturation": 0.8, "drift": 0.3, "breathing": 0.15, "zoomSpeed": 0.02, "rotSpeed": 0.01, "hueSpeed": 0.004, "morphRate": 0.5, "trail": 0.7 } },
+    { "name": "glow", "duration": 300, "ramp": 120, "fx": { "intensity": 0.85, "saturation": 0.95, "drift": 0.4, "breathing": 0.25, "zoomSpeed": 0.03, "rotSpeed": -0.01, "hueSpeed": 0.008, "morphRate": 0.6, "trail": 0.8 } }
+  ] }

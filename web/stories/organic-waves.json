@@ -1,0 +1,7 @@
+{ "name": "Organic waves", "description": "Slow breathing swells with flowing warp. Calm, repeating every 6 minutes.",
+  "phases": [
+    { "name": "inhale", "duration": 90, "ramp": 45, "fx": { "breathing": 0.9, "drift": 0.5, "saturation": 1.1, "zoomSpeed": 0.05, "morphRate": 0.8, "trail": 0.75 } },
+    { "name": "hold", "duration": 60, "fx": { "breathing": 0.5, "drift": 0.7, "spiral": 0.15, "zoomSpeed": 0.02, "hueSpeed": 0.02, "morphRate": 0.6, "trail": 0.85 } },
+    { "name": "exhale", "duration": 90, "ramp": 45, "fx": { "breathing": 0.2, "drift": 0.3, "saturation": 0.9, "zoomSpeed": -0.04, "morphRate": 0.9, "trail": 0.7 } },
+    { "name": "rest", "duration": 120, "fx": { "breathing": 0.1, "drift": 0.2, "intensity": 0.85, "zoomSpeed": 0.01, "morphRate": 0.5 } }
+  ] }
