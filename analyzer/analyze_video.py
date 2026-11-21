@@ -551,6 +551,18 @@ def segment(windows, target):
                 best, bi = cost, i
         a, b = segs[bi], segs[bi + 1]
         segs[bi:bi + 2] = [{'fx': merge_fx(a['fx'], a['secs'], b['fx'], b['secs']), 'secs': a['secs'] + b['secs']}]
+    # No slivers: a phase shorter than a third of the average joins its more similar neighbour.
+    total = sum(s['secs'] for s in segs)
+    while len(segs) > 1:
+        short = [i for i, s in enumerate(segs) if s['secs'] < total / len(segs) / 3]
+        if not short:
+            break
+        i = min(short, key=lambda k: segs[k]['secs'])
+        j = min((k for k in (i - 1, i + 1) if 0 <= k < len(segs)),
+                key=lambda k: distance(segs[i]['fx'], segs[k]['fx']))
+        lo = min(i, j)
+        a, b = segs[lo], segs[lo + 1]
+        segs[lo:lo + 2] = [{'fx': merge_fx(a['fx'], a['secs'], b['fx'], b['secs']), 'secs': a['secs'] + b['secs']}]
     return segs
 
 

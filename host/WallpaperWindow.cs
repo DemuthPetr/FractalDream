@@ -87,11 +87,24 @@ sealed class WallpaperWindow : Form
     }
 }
 
-/// <summary>Shared WebView2 setup: virtual hosts for the app files and user stories.</summary>
+/// <summary>
+/// Shared WebView2 setup. Everything is served from one origin, https://app.fractaldream/, by a request
+/// handler: app files from web\ next to the exe, and /userstories/&lt;name&gt;.json from the user stories dir.
+/// (SetVirtualHostNameToFolderMapping can't do this: a mapped host never reaches WebResourceRequested,
+/// and a second host would be cross-origin without CORS headers.)
+/// </summary>
 static class WebHost
 {
     public const string AppHost = "app.fractaldream";
-    public const string UserStoriesHost = "userstories.fractaldream";
+    public const string UserStoriesPath = "userstories";
+    static readonly string WebDir = Path.Combine(AppContext.BaseDirectory, "web");
+
+    static readonly Dictionary<string, string> Types = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".html"] = "text/html; charset=utf-8", [".js"] = "text/javascript; charset=utf-8",
+        [".json"] = "application/json; charset=utf-8", [".css"] = "text/css; charset=utf-8",
+        [".png"] = "image/png", [".jpg"] = "image/jpeg", [".svg"] = "image/svg+xml", [".ico"] = "image/x-icon",
+    };
 
     public static Task<CoreWebView2Environment> CreateEnvironmentAsync()
     {
@@ -104,15 +117,46 @@ static class WebHost
 
     public static void Configure(CoreWebView2 core, bool devTools)
     {
-        string web = Path.Combine(AppContext.BaseDirectory, "web");
         Directory.CreateDirectory(AppSettings.UserStoriesDir);
-        core.SetVirtualHostNameToFolderMapping(AppHost, web, CoreWebView2HostResourceAccessKind.Allow);
-        core.SetVirtualHostNameToFolderMapping(UserStoriesHost, AppSettings.UserStoriesDir, CoreWebView2HostResourceAccessKind.Allow);
+        core.AddWebResourceRequestedFilter($"https://{AppHost}/*", CoreWebView2WebResourceContext.All);
+        core.WebResourceRequested += (_, e) => e.Response = Serve(core.Environment, e.Request.Uri);
         var s = core.Settings;
         s.AreDefaultContextMenusEnabled = devTools;
         s.AreDevToolsEnabled = devTools;
         s.IsStatusBarEnabled = false;
         s.IsZoomControlEnabled = false;
         s.AreBrowserAcceleratorKeysEnabled = devTools;
+    }
+
+    /// <summary>Maps a URL path to a file under web\ or the user stories dir; never outside them.</summary>
+    static string Resolve(string urlPath)
+    {
+        string rel = Uri.UnescapeDataString(urlPath).TrimStart('/');
+        string root = WebDir;
+        if (rel.StartsWith(UserStoriesPath + "/", StringComparison.OrdinalIgnoreCase))
+        {
+            rel = rel[(UserStoriesPath.Length + 1)..];
+            if (rel != Path.GetFileName(rel) || !rel.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) return null;
+            root = AppSettings.UserStoriesDir;
+        }
+        string full = Path.GetFullPath(Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar)));
+        string rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        return full.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase) && File.Exists(full) ? full : null;
+    }
+
+    static CoreWebView2WebResourceResponse Serve(CoreWebView2Environment env, string url)
+    {
+        try
+        {
+            string path = Resolve(new Uri(url).AbsolutePath);
+            if (path == null) return env.CreateWebResourceResponse(null, 404, "Not Found", "");
+            var type = Types.GetValueOrDefault(Path.GetExtension(path), "application/octet-stream");
+            return env.CreateWebResourceResponse(new MemoryStream(File.ReadAllBytes(path)), 200, "OK",
+                $"Content-Type: {type}\r\nCache-Control: no-store");
+        }
+        catch (Exception)
+        {
+            return env.CreateWebResourceResponse(null, 500, "Error", "");
+        }
     }
 }

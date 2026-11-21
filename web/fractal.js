@@ -278,7 +278,7 @@ async function loadStory(id) {
   storyId = id;
   if (!id) { story = null; return; }
   const [kind, name] = id.split(':');
-  const url = (kind === 'user' ? 'https://userstories.fractaldream/' : 'stories/') + encodeURIComponent(name) + '.json';
+  const url = (kind === 'user' ? 'userstories/' : 'stories/') + encodeURIComponent(name) + '.json';
   try {
     const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) throw new Error(res.status + ' ' + res.statusText);
