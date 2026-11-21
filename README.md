@@ -6,11 +6,20 @@ Electric Sheep. Windows port of the KDE Plasma wallpaper of the same name.
 - Renders behind the desktop icons on every monitor: **Span** (one image across all), **Mirror**, or **Independent**.
 - **Stories**: looping arcs (onset → peak → afterglow, form constants, breakthrough…) that drive tunnels,
   spirals, lattices, breathing, flashes and colour.
+- **Trip-simulation stories** (Mushroom trip, Acid peak, Hyperspace, Salvia pull, Dark turn, Geometry ladder).
+- **Story from a video**: paste a YouTube link (or pick a file) in Settings and the analyzer turns its motion,
+  zoom, spin, colour, symmetry, flashes and darkness into a new story. It asks before downloading anything.
 - Pauses automatically on screens covered by a maximised or fullscreen window (games), and when the PC is locked.
 - Tray icon: settings with live preview, story picker, monitor mode, next fractal, pause, start with Windows.
 
 ## Requirements
 Windows 10/11, .NET 8 Desktop Runtime, Microsoft Edge WebView2 Runtime (preinstalled on current Windows).
+For stories from videos: Python 3, ffmpeg and, for links, yt-dlp:
+```powershell
+winget install Python.Python.3.13
+winget install Gyan.FFmpeg
+winget install yt-dlp.yt-dlp
+```
 
 ## Build
 ```powershell

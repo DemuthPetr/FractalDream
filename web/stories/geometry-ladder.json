@@ -1,0 +1,10 @@
+{ "name": "Geometry ladder", "description": "Climbs the levels of psychedelic geometry: drifting surfaces, 2D patterns, layered symmetry, tunnels, full immersion, then back down. About 13 minutes.",
+  "phases": [
+    { "name": "level 1: drifting", "duration": 90, "ramp": 30, "fx": { "breathing": 0.3, "drift": 0.3, "morphRate": 0.8 } },
+    { "name": "level 2: patterns", "duration": 100, "ramp": 30, "fx": { "lattice": 0.4, "symMix": 0.7, "sym": 2, "breathing": 0.2, "drift": 0.25, "hueSpeed": 0.02, "morphRate": 0.9, "trail": 0.7 } },
+    { "name": "level 3: symmetry", "duration": 100, "ramp": 30, "fx": { "saturation": 1.2, "lattice": 0.5, "symMix": 1, "sym": 4, "drift": 0.25, "hueSpeed": 0.03, "zoomSpeed": 0.06, "morphRate": 1.0, "trail": 0.75 } },
+    { "name": "level 4: layers", "duration": 100, "ramp": 30, "fx": { "saturation": 1.35, "lattice": 0.4, "spiral": 0.3, "symMix": 1, "sym": 6, "hueSpeed": 0.04, "zoomSpeed": 0.08, "rotSpeed": 0.05, "morphRate": 1.2, "trail": 0.8 } },
+    { "name": "level 5: tunnels", "duration": 110, "ramp": 30, "fx": { "intensity": 1.0, "saturation": 1.45, "tunnel": 0.75, "spiral": 0.35, "symMix": 1, "sym": 8, "hueSpeed": 0.05, "zoomSpeed": 0.18, "rotSpeed": 0.07, "morphRate": 1.5, "trail": 0.87 } },
+    { "name": "level 6: immersion", "duration": 110, "ramp": 30, "fx": { "intensity": 0.95, "saturation": 1.6, "tunnel": 0.5, "spiral": 0.5, "lattice": 0.5, "symMix": 1, "sym": 12, "breathing": 0.3, "hueSpeed": 0.07, "zoomSpeed": 0.2, "rotSpeed": 0.09, "morphRate": 1.9, "trail": 0.9 } },
+    { "name": "descent", "duration": 170, "ramp": 120, "fx": { "intensity": 0.9, "saturation": 1.05, "breathing": 0.2, "drift": 0.2, "hueSpeed": 0.015, "zoomSpeed": 0.04, "morphRate": 0.7, "trail": 0.65 } }
+  ] }

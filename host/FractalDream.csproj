@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <Content Include="..\web\**\*" LinkBase="web" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\analyzer\analyze_video.py" LinkBase="analyzer" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="icon.ico" />
   </ItemGroup>
 

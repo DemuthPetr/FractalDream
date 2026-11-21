@@ -15,6 +15,7 @@ sealed class App : ApplicationContext
     readonly MessageWindow messages;
     CoreWebView2Environment env;
     SettingsWindow settingsWindow;
+    public readonly VideoImport Import = new();
     bool userPaused, locked;
 
     public App()
@@ -34,6 +35,7 @@ sealed class App : ApplicationContext
         // Explorer restart destroys the WorkerW: rebuild when the taskbar is recreated.
         messages = new MessageWindow(Native.RegisterWindowMessage("TaskbarCreated"), () => rebuildTimer.Start());
 
+        Import.Status += OnImportStatus;
         _ = StartAsync();
     }
 
@@ -131,6 +133,25 @@ sealed class App : ApplicationContext
     public void SkipFractal() { foreach (var w in windows) w.Skip(); }
     public CoreWebView2Environment Environment => env;
 
+    /// <summary>A finished video import starts playing its new story right away.</summary>
+    void OnImportStatus(JsonObject st)
+    {
+        string stage = (string)st["stage"];
+        bool settingsOpen = settingsWindow is { IsDisposed: false };
+        if (stage == "done")
+        {
+            ApplySettings(new JsonObject
+            {
+                ["story"] = "user:" + Path.GetFileNameWithoutExtension((string)st["text"]),
+                ["storyStart"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            });
+            if (!settingsOpen) tray.ShowBalloonTip(5000, "Fractal Dream", "The story made from your video is playing now.", ToolTipIcon.Info);
+        }
+        else if (stage == "error" && !settingsOpen)
+            tray.ShowBalloonTip(8000, "Fractal Dream – video import failed", (string)st["text"], ToolTipIcon.Warning);
+        if (settingsOpen) settingsWindow.OnImportStatus(st, stage == "done");
+    }
+
     void ShowSettings()
     {
         if (env == null) return;
@@ -193,6 +214,7 @@ sealed class App : ApplicationContext
     protected override void ExitThreadCore()
     {
         coverTimer.Stop();
+        Import.Kill();
         SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         SystemEvents.SessionSwitch -= OnSessionSwitch;
         settingsWindow?.Close();

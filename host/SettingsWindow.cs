@@ -47,6 +47,28 @@ sealed class SettingsWindow : Form
             case "startWithWindows":
                 AppSettings.StartWithWindows = (bool?)msg["value"] ?? false;
                 break;
+            case "videoCheck":
+                _ = ReplyAsync("videoTools", "tools", VideoImport.CheckToolsAsync());
+                return;
+            case "videoInfo":
+                _ = ReplyAsync("videoInfo", "info", VideoImport.InfoAsync((string)msg["src"] ?? ""));
+                return;
+            case "videoBrowse":
+                using (var dlg = new OpenFileDialog
+                {
+                    Title = "Choose a video",
+                    Filter = "Videos|*.mp4;*.mkv;*.webm;*.mov;*.avi;*.m4v;*.wmv;*.mpg;*.mpeg;*.gif|All files|*.*",
+                })
+                {
+                    if (dlg.ShowDialog(this) == DialogResult.OK) Post(new JsonObject { ["type"] = "videoBrowse", ["path"] = dlg.FileName });
+                }
+                return;
+            case "videoStart":
+                app.Import.Start((string)msg["src"] ?? "", (string)msg["name"]);
+                return;
+            case "videoCancel":
+                app.Import.Cancel();
+                return;
             case "openStoriesFolder":
                 Directory.CreateDirectory(AppSettings.UserStoriesDir);
                 Process.Start(new ProcessStartInfo("explorer.exe", $"\"{AppSettings.UserStoriesDir}\"") { UseShellExecute = true });
@@ -54,8 +76,34 @@ sealed class SettingsWindow : Form
             default:
                 return;
         }
+        PushState();
+        if (msg?["type"]?.ToString() == "getState" && app.Import.Last is JsonObject last)
+            Post(new JsonObject { ["type"] = "videoStatus", ["status"] = last.DeepClone(), ["running"] = app.Import.Running });
+    }
+
+    void PushState()
+    {
         var state = app.GetState();
         state["type"] = "state";
-        view.CoreWebView2.PostWebMessageAsJson(state.ToJsonString());
+        Post(state);
+    }
+
+    void Post(JsonObject msg)
+    {
+        if (IsDisposed || view.CoreWebView2 == null) return;
+        view.CoreWebView2.PostWebMessageAsJson(msg.ToJsonString());
+    }
+
+    async Task ReplyAsync(string type, string key, Task<JsonObject> work)
+    {
+        var result = await work;
+        Post(new JsonObject { ["type"] = type, [key] = result });
+    }
+
+    /// <summary>Progress of a video import (from App). After "done" the story list has changed.</summary>
+    public void OnImportStatus(JsonObject st, bool storiesChanged)
+    {
+        if (storiesChanged) PushState();
+        Post(new JsonObject { ["type"] = "videoStatus", ["status"] = st.DeepClone(), ["running"] = app.Import.Running });
     }
 }

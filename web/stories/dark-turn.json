@@ -1,0 +1,8 @@
+{ "name": "Dark turn", "description": "Trip-simulation arc of a bad trip: colours drain, grain and jitter build, strobing, a black trough, then slow relief. About 8 minutes.",
+  "phases": [
+    { "name": "uneasy", "duration": 75, "ramp": 45, "fx": { "intensity": 0.8, "saturation": 0.8, "drift": 0.3, "noise": 0.1, "morphRate": 1.0 } },
+    { "name": "drain", "duration": 90, "ramp": 45, "fx": { "intensity": 0.7, "saturation": 0.4, "drift": 0.45, "noise": 0.25, "breathing": 0.4, "rotSpeed": -0.05, "morphRate": 1.6, "trail": 0.85 } },
+    { "name": "jitter", "duration": 75, "ramp": 20, "fx": { "intensity": 0.85, "saturation": 0.6, "flash": 0.35, "noise": 0.35, "lattice": 0.4, "symMix": 1, "sym": 3, "drift": 0.6, "zoomSpeed": 0.2, "rotSpeed": -0.1, "morphRate": 2.6, "trail": 0.6 } },
+    { "name": "trough", "duration": 60, "ramp": 20, "fx": { "intensity": 0.45, "saturation": 0.3, "fade": 0.6, "noise": 0.2, "drift": 0.2, "zoomSpeed": 0.02, "morphRate": 0.4, "trail": 0.93 } },
+    { "name": "relief", "duration": 180, "ramp": 120, "fx": { "intensity": 0.95, "saturation": 1.1, "breathing": 0.25, "drift": 0.2, "hueSpeed": 0.02, "zoomSpeed": 0.04, "morphRate": 0.7, "trail": 0.7 } }
+  ] }

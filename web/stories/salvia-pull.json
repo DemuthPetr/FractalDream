@@ -1,0 +1,8 @@
+{ "name": "Salvia pull", "description": "Trip-simulation arc: a sudden sideways pull, the world folding like a zipper, a short dark void, and a snap back. About 4 minutes, intense.",
+  "phases": [
+    { "name": "still", "duration": 30, "ramp": 10, "fx": { "intensity": 0.85, "drift": 0.1, "morphRate": 0.5 } },
+    { "name": "pull", "duration": 40, "ramp": 12, "fx": { "intensity": 1.05, "saturation": 1.1, "drift": 0.7, "spiral": 0.7, "rotSpeed": 0.15, "zoomSpeed": 0.25, "morphRate": 2.2, "trail": 0.92 } },
+    { "name": "zipper", "duration": 50, "ramp": 10, "fx": { "intensity": 1.1, "saturation": 0.9, "lattice": 0.6, "symMix": 1, "sym": 2, "drift": 0.5, "noise": 0.25, "rotSpeed": -0.06, "zoomSpeed": 0.1, "morphRate": 1.6, "trail": 0.9 } },
+    { "name": "void", "duration": 35, "ramp": 10, "fx": { "intensity": 0.5, "saturation": 0.5, "fade": 0.55, "drift": 0.1, "zoomSpeed": 0.01, "morphRate": 0.3, "trail": 0.95 } },
+    { "name": "snap back", "duration": 75, "ramp": 8, "fx": { "intensity": 0.95, "saturation": 1.0, "flash": 0.25, "breathing": 0.2, "drift": 0.2, "morphRate": 0.7, "trail": 0.7 } }
+  ] }

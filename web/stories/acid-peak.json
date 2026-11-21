@@ -1,0 +1,8 @@
+{ "name": "Acid peak", "description": "Trip-simulation arc: tracers and colour shifting, sharp crystalline lattices, then a bright fractal-geometry peak. About 11 minutes.",
+  "phases": [
+    { "name": "onset", "duration": 90, "ramp": 60, "fx": { "intensity": 0.9, "saturation": 1.1, "drift": 0.2, "hueSpeed": 0.02, "morphRate": 0.8, "trail": 0.75 } },
+    { "name": "tracers", "duration": 120, "ramp": 60, "fx": { "intensity": 1.0, "saturation": 1.3, "drift": 0.3, "hueSpeed": 0.05, "rotSpeed": 0.04, "morphRate": 1.1, "trail": 0.92 } },
+    { "name": "crystal lattice", "duration": 120, "ramp": 45, "fx": { "intensity": 1.1, "saturation": 1.4, "lattice": 0.7, "symMix": 1, "sym": 4, "drift": 0.25, "noise": 0.1, "hueSpeed": 0.06, "zoomSpeed": 0.06, "morphRate": 1.3, "trail": 0.8 } },
+    { "name": "geometry peak", "duration": 150, "ramp": 40, "fx": { "intensity": 1.2, "saturation": 1.55, "lattice": 0.3, "tunnel": 0.4, "spiral": 0.35, "symMix": 1, "sym": 12, "hueSpeed": 0.08, "zoomSpeed": 0.15, "rotSpeed": 0.07, "morphRate": 1.8, "trail": 0.88 } },
+    { "name": "afterglow", "duration": 180, "ramp": 90, "fx": { "intensity": 0.95, "saturation": 1.2, "breathing": 0.25, "drift": 0.25, "hueSpeed": 0.03, "zoomSpeed": 0.04, "morphRate": 0.8, "trail": 0.8 } }
+  ] }

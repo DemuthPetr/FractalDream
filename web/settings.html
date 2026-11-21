@@ -28,6 +28,15 @@
   .modes small { color: var(--dim); }
   input[type=radio], input[type=checkbox] { accent-color: var(--acc); }
   .note { color: var(--dim); font-size: 12px; margin-top: 4px; }
+  input[type=text] { width: 100%; padding: 6px 8px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; font: inherit; margin: 4px 0; }
+  .inrow { display: flex; gap: 6px; align-items: center; }
+  .inrow input { flex: 1; }
+  progress { width: 100%; accent-color: var(--acc); }
+  .err { color: #ff8a8a; }
+  .confirm { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-top: 8px; }
+  .confirm p { margin: 0 0 4px; }
+  [hidden] { display: none !important; }
+  code { background: var(--panel); padding: 0 4px; border-radius: 4px; }
 </style>
 </head>
 <body>
@@ -42,6 +51,25 @@
     <button id="restart">Restart story</button>
     <button id="skip">Next fractal</button>
     <button id="openStories" class="hostonly">Open my stories folder</button>
+  </div>
+
+  <h2 class="hostonly">Story from a video</h2>
+  <div class="hostonly">
+    <p class="note">Turn a video, such as a trip simulation from YouTube or a file of your own, into a story.
+      Its motion, zoom, spin, colour, symmetry, flashes and darkness drive the effects.</p>
+    <div class="inrow"><input type="text" id="videoSrc" placeholder="YouTube link or video file"><button id="videoBrowse">Browse…</button></div>
+    <input type="text" id="videoName" placeholder="Story name (optional, default: video title)">
+    <div class="buttons"><button id="videoMake">Make story</button></div>
+    <div class="confirm" id="videoConfirm" hidden>
+      <p id="videoConfirmText"></p>
+      <div class="buttons"><button id="videoDownload">Download and analyze</button><button id="videoNo">Cancel</button></div>
+    </div>
+    <div id="videoRun" hidden>
+      <progress id="videoBar" max="1" value="0"></progress>
+      <p class="desc" id="videoText"></p>
+      <div class="buttons"><button id="videoCancel">Cancel</button></div>
+    </div>
+    <p class="note" id="videoTools"></p>
   </div>
 
   <h2>Motion</h2>
@@ -143,11 +171,75 @@ $('pauseWhenCovered').addEventListener('change', (e) => change({ pauseWhenCovere
 $('startWithWindows').addEventListener('change', (e) => send({ type: 'startWithWindows', value: e.target.checked }));
 preview.addEventListener('load', pushPreview);
 
+// ---- story from a video ----
+const isUrl = (s) => /^[a-z][a-z0-9+.-]*:\/\//i.test(s) || /^(www\.|youtu\.be\/|youtube\.com\/)/i.test(s);
+const mmss = (s) => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let videoRunning = false;
+
+function videoShow(text, { bar = null, error = false, running = false } = {}) {
+  $('videoRun').hidden = false;
+  $('videoText').textContent = text;
+  $('videoText').classList.toggle('err', error);
+  $('videoBar').hidden = bar == null;
+  if (bar != null) $('videoBar').value = bar;
+  $('videoCancel').hidden = !running;
+  videoRunning = running;
+  $('videoMake').disabled = running;
+}
+function videoStart() {
+  $('videoConfirm').hidden = true;
+  send({ type: 'videoStart', src: $('videoSrc').value.trim(), name: $('videoName').value.trim() });
+  videoShow('Starting…', { bar: 0, running: true });
+}
+$('videoBrowse').onclick = () => send({ type: 'videoBrowse' });
+$('videoMake').onclick = () => {
+  const src = $('videoSrc').value.trim();
+  if (!src || videoRunning) return;
+  if (isUrl(src)) {      // ask before downloading: show title, source and size first
+    videoShow('Checking the link…');
+    send({ type: 'videoInfo', src });
+  } else videoStart();
+};
+$('videoDownload').onclick = videoStart;
+$('videoNo').onclick = () => { $('videoConfirm').hidden = true; $('videoRun').hidden = true; };
+$('videoCancel').onclick = () => { send({ type: 'videoCancel' }); videoShow('Cancelling…', { running: true }); };
+
+function onVideoMessage(d) {
+  if (d.type === 'videoTools') {
+    const t = d.tools || {}, miss = [];
+    if (!t.python) miss.push('Python 3 (<code>winget install Python.Python.3.13</code>)');
+    if (!t.ffmpeg || !t.ffprobe) miss.push('ffmpeg (<code>winget install Gyan.FFmpeg</code>)');
+    if (!t['yt-dlp']) miss.push('for links also yt-dlp (<code>winget install yt-dlp.yt-dlp</code>)');
+    $('videoTools').innerHTML = miss.length ? 'Needs ' + miss.join(', ') + '. Install, then reopen this window.' : '';
+  } else if (d.type === 'videoBrowse') {
+    $('videoSrc').value = d.path;
+  } else if (d.type === 'videoInfo') {
+    const i = d.info || {};
+    if (i.error) { videoShow(i.error, { error: true }); return; }
+    $('videoRun').hidden = true;
+    const size = i.size ? 'about ' + (i.size / 1e6).toFixed(i.size < 1e7 ? 1 : 0) + ' MB' : 'size unknown';
+    $('videoConfirmText').innerHTML = 'Download <b>' + esc(i.title) + '</b>' + (i.uploader ? ' by ' + esc(i.uploader) : '') +
+      ' from ' + esc(i.source || 'the web') + '?<br><span class="note">' + size + (i.duration ? ', ' + mmss(i.duration) + ' long' : '') +
+      '. Only the 360p video track is downloaded to a temp folder, analyzed and deleted.</span>';
+    $('videoConfirm').hidden = false;
+  } else if (d.type === 'videoStatus') {
+    const s = d.status || {}, st = s.stage;
+    if (st === 'done') videoShow('Done. The new story is selected and playing.', { bar: 1 });
+    else if (st === 'error') videoShow(s.text, { error: true });
+    else if (st === 'cancelled') videoShow('Cancelled.');
+    else videoShow(s.text || st, { bar: s.fraction || 0, running: d.running !== false });
+  }
+}
+
 if (host) {
   host.addEventListener('message', (e) => {
     if (e.data && e.data.type === 'state') { state = e.data; render(); }
+    else if (e.data && /^video/.test(e.data.type)) onVideoMessage(e.data);
   });
   send({ type: 'getState' });
+  send({ type: 'videoCheck' });
 } else {
   // Plain browser: no host, use defaults and the built-in story list.
   for (const el of document.querySelectorAll('.hostonly')) el.style.display = 'none';
