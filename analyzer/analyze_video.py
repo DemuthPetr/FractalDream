@@ -656,6 +656,8 @@ def build_story(frames, fps, window, phases, length, name, description):
     for s in segs:
         fx = {k: round(v, 3) for k, v in s['fx'].items() if k != 'sym'}
         fx['sym'] = int(s['fx']['sym'])
+        if fx['flames'] < 0.25:     # weak evidence at 64x36: leave the engine mix to the user's setting
+            fx['flames'] = -1
         dur = round(s['secs'] * length, 1)
         out.append({'name': phase_name(s['fx']), 'duration': dur, 'ramp': round(min(dur / 2, 20), 1), 'fx': fx})
     return {'name': name, 'description': description, 'phases': out}
