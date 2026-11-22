@@ -28,3 +28,5 @@ winget install yt-dlp.yt-dlp
 .\build.ps1 -Run
 ```
 The app ends up in `dist\` (`FractalDream.exe` plus the `web` folder).
+
+See [docs/stories.md](docs/stories.md) for everything about stories.

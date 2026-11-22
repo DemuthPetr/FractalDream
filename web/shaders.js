@@ -95,19 +95,23 @@ void main() {
   int n = 10 + int(g2.z * 14.0);
   for (int i = 0; i < 24; i++) {
     if (i >= n) break;
+    // Weights come from uniforms, so these branches are the same for every pixel (cheap to skip).
     float d2 = max(dot(z, z), 1e-4);
-    vec2 zk = abs(z) / d2;
-    vec2 zj = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y);
-    vec2 zs = sin(z * 1.4);
-    vec2 zw = vec2(z.x * sin(d2) - z.y * cos(d2), z.x * cos(d2) + z.y * sin(d2));
+    vec2 zk = w.x > 0.0 ? abs(z) / d2 : vec2(0.0);
+    vec2 zj = w.y > 0.0 ? vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) : vec2(0.0);
+    vec2 zs = w.z > 0.0 ? sin(z * 1.4) : vec2(0.0);
+    vec2 zw = vec2(0.0);
+    if (w.w > 0.0) { float sd = sin(d2), cd = cos(d2); zw = vec2(z.x * sd - z.y * cd, z.x * cd + z.y * sd); }
     // bubbles: Apollonian-style fold into a cell + circle inversion (no +c, so the gasket survives)
-    vec2 zb = -1.0 + 2.0 * fract(0.5 * z + 0.5);
-    float rb = max(dot(zb, zb), 0.03), kb = g4.y / rb;
-    btrap = min(btrap, rb);
-    zb *= kb;
-    bs *= mix(1.0, kb, bmix);
     vec2 zo = (w.x * zk + w.y * zj + w.z * zs + w.w * zw) / max(1.0 - wb, 1e-4) + c;
-    z = mix(zo, zb, bmix);
+    if (bmix > 0.0) {
+      vec2 zb = -1.0 + 2.0 * fract(0.5 * z + 0.5);
+      float rb = max(dot(zb, zb), 0.03), kb = g4.y / rb;
+      btrap = min(btrap, rb);
+      zb *= kb;
+      bs *= mix(1.0, kb, bmix);
+      z = mix(zo, zb, bmix);
+    } else z = zo;
     if (dot(z, z) > 256.0) break;
     float dc = abs(length(z) - g0.z);                     // ring trap
     float dl = min(abs(z.x), abs(z.y));                   // cross trap
@@ -163,7 +167,8 @@ vec2 zoomed(vec2 local, float k) {
 }
 
 void main() {
-  vec3 n = mix(texture(uNew, vUv).rgb, texture(uFlame, vUv).rgb, uMix);
+  vec3 n = uMix <= 0.0 ? texture(uNew, vUv).rgb : uMix >= 1.0 ? texture(uFlame, vUv).rgb
+         : mix(texture(uNew, vUv).rgb, texture(uFlame, vUv).rgb, uMix);
   float k = 0.993;
   float ch = uChroma * 0.004;
   vec3 o = vec3(texture(uPrev, zoomed(vUv, k - ch)).r,
@@ -174,7 +179,7 @@ void main() {
 
 // ---------- fractal flames ----------
 // Chaos game step (transform feedback): aState = (x, y, colour, age) -> vState. Also plots the point.
-// uX: 5 transforms x 7 vec4: [a b d e] [c f prob colour] [20 variation weights]; uCum = cumulative probs.
+// Only the active variations of each transform are passed (uVI/uVW), so a step costs 1-4 variation calls.
 SHADERS.flameVert = `#version 300 es
 precision highp float;
 precision highp int;
@@ -182,7 +187,9 @@ in vec4 aState;
 out vec4 vState;
 out vec3 vColor;
 
-uniform vec4 uX[35];
+uniform vec4 uA[10];      // per transform (5 = 4 + final): [a b d e] [c f prob colour]
+uniform ivec4 uVI[5];     // per transform: up to 4 active variation indices
+uniform vec4 uVW[5];      // ... and their weights (0 = unused)
 uniform vec4 uCum;        // cumulative probabilities of transforms 0..3 (w = total)
 uniform vec4 uSym;        // sym order, mirror, symShare, finalOn
 uniform vec4 uPal;        // hue, spread, contrast, huePhase
@@ -203,42 +210,41 @@ mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
 
 vec2 variation(int k, vec2 p) {
   float x = p.x, y = p.y;
-  float r2 = dot(p, p) + 1e-9, r = sqrt(r2), th = atan(x, y), ph = atan(y, x);
-  if (k == 0) return p;
-  if (k == 1) return sin(p);
-  if (k == 2) return p / r2;
-  if (k == 3) { float s = sin(r2), c = cos(r2); return vec2(x * s - y * c, x * c + y * s); }
-  if (k == 4) return vec2((x - y) * (x + y), 2.0 * x * y) / r;
-  if (k == 5) return vec2(th / PI, r - 1.0);
-  if (k == 6) return r * vec2(sin(th + r), cos(th - r));
-  if (k == 7) return r * vec2(sin(th * r), -cos(th * r));
-  if (k == 8) return th / PI * vec2(sin(PI * r), cos(PI * r));
-  if (k == 9) return vec2(cos(th) + sin(r), sin(th) - cos(r)) / r;
-  if (k == 10) return vec2(sin(th) / r, r * cos(th));
-  if (k == 11) return vec2(sin(th) * cos(r), cos(th) * sin(r));
-  if (k == 12) { float a = ph * 0.5 + (rnd() < 0.5 ? 0.0 : PI); return sqrt(r) * vec2(cos(a), sin(a)); }
-  if (k == 13) return p * (4.0 / (r2 + 4.0));
-  if (k == 14) return p * (2.0 / (r + 1.0));
-  if (k == 15) return vec2(sin(x), y);
-  if (k == 16) { float cy = cos(y); return vec2(sin(x) / (abs(cy) < 1e-3 ? 1e-3 : cy), tan(y)); }
-  if (k == 17) return p / (abs(x * x - y * y) + 1e-3);
-  if (k == 18) return vec2(y, x) * (2.0 / (r + 1.0));
-  if (k == 19) return exp(x - 1.0) * vec2(cos(PI * y), sin(PI * y));
+  float r2 = dot(p, p) + 1e-9, r = sqrt(r2);
+  switch (k) {
+    case 0: return p;
+    case 1: return sin(p);
+    case 2: return p / r2;
+    case 3: { float s = sin(r2), c = cos(r2); return vec2(x * s - y * c, x * c + y * s); }
+    case 4: return vec2((x - y) * (x + y), 2.0 * x * y) / r;
+    case 5: return vec2(atan(x, y) / PI, r - 1.0);
+    case 6: { float th = atan(x, y); return r * vec2(sin(th + r), cos(th - r)); }
+    case 7: { float th = atan(x, y); return r * vec2(sin(th * r), -cos(th * r)); }
+    case 8: return atan(x, y) / PI * vec2(sin(PI * r), cos(PI * r));
+    case 9: { float th = atan(x, y); return vec2(cos(th) + sin(r), sin(th) - cos(r)) / r; }
+    case 10: { float th = atan(x, y); return vec2(sin(th) / r, r * cos(th)); }
+    case 11: { float th = atan(x, y); return vec2(sin(th) * cos(r), cos(th) * sin(r)); }
+    case 12: { float a = atan(y, x) * 0.5 + (rnd() < 0.5 ? 0.0 : PI); return sqrt(r) * vec2(cos(a), sin(a)); }
+    case 13: return p * (4.0 / (r2 + 4.0));
+    case 14: return p * (2.0 / (r + 1.0));
+    case 15: return vec2(sin(x), y);
+    case 16: { float cy = cos(y); return vec2(sin(x) / (abs(cy) < 1e-3 ? 1e-3 : cy), tan(y)); }
+    case 17: return p / (abs(x * x - y * y) + 1e-3);
+    case 18: return vec2(y, x) * (2.0 / (r + 1.0));
+    case 19: return exp(x - 1.0) * vec2(cos(PI * y), sin(PI * y));
+  }
   return p;
 }
 
 vec2 xform(int t, vec2 p) {
-  int o = t * 7;
-  vec4 A = uX[o], B = uX[o + 1];
+  vec4 A = uA[t * 2], B = uA[t * 2 + 1];
   vec2 q = vec2(A.x * p.x + A.y * p.y + B.x, A.z * p.x + A.w * p.y + B.y);
-  vec2 acc = vec2(0.0);
-  for (int j = 0; j < 5; j++) {
-    vec4 w = uX[o + 2 + j];
-    if (w.x != 0.0) acc += w.x * variation(j * 4, q);
-    if (w.y != 0.0) acc += w.y * variation(j * 4 + 1, q);
-    if (w.z != 0.0) acc += w.z * variation(j * 4 + 2, q);
-    if (w.w != 0.0) acc += w.w * variation(j * 4 + 3, q);
-  }
+  ivec4 vi = uVI[t];
+  vec4 vw = uVW[t];
+  vec2 acc = vw.x * variation(vi.x, q);
+  if (vw.y != 0.0) acc += vw.y * variation(vi.y, q);
+  if (vw.z != 0.0) acc += vw.z * variation(vi.z, q);
+  if (vw.w != 0.0) acc += vw.w * variation(vi.w, q);
   return acc;
 }
 
@@ -268,7 +274,7 @@ void main() {
       float pick = rnd() * uCum.w;
       int t = pick < uCum.x ? 0 : pick < uCum.y ? 1 : pick < uCum.z ? 2 : 3;
       p = xform(t, p);
-      col = (col + uX[t * 7 + 1].w) * 0.5;
+      col = (col + uA[t * 2 + 1].w) * 0.5;
     }
     if (!(abs(p.x) < 1e4 && abs(p.y) < 1e4)) { p = vec2(rnd(), rnd()) * 2.0 - 1.0; age = 0.0; }
   }

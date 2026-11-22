@@ -65,7 +65,9 @@ function genome(i) {
   const r = mulberry32((Math.imul(i, 2654435761) ^ salt) >>> 0);
   r(); r();
   // Variation weights: one dominant variation plus random small amounts of the others.
-  const w = [r() * 0.35, r() * 0.35, r() * 0.3, r() * 0.3, r() < 0.5 ? 0 : r() * 0.25];
+  // Minor variations are often exactly 0, so the shader can skip them.
+  const minor = (k) => (r() < 0.5 ? 0 : r() * k);
+  const w = [minor(0.35), minor(0.35), minor(0.3), minor(0.3), minor(0.25)];
   const dom = r() < 0.4 ? 0 : r() < 0.3 ? 4 : Math.floor(r() * 4);
   w[dom] += 1.0;
   const sum = w[0] + w[1] + w[2] + w[3] + w[4];
@@ -213,9 +215,11 @@ function init() {
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 }
 
-// Point buffers for the chaos game: about one point per field pixel at render scale.
-function ensureFlamePoints(fieldPixels) {
-  const n = Math.max(200000, Math.min(2500000, Math.round(fieldPixels * 1.0 / 50000) * 50000));
+// Point buffers for the chaos game, sized to the pixels this screen shows (not the whole span field):
+// density comes from accumulating over ~22 frames instead of from more points. Splatting is the main GPU cost:
+// 1 M points/screen measured ~42 % GPU on a mid-range GPU, 0.3 M ~17 %.
+function ensureFlamePoints(localPixels) {
+  const n = Math.max(150000, Math.min(700000, Math.round(localPixels * 0.25 / 50000) * 50000));
   if (n === flameState.n) return;
   for (const b of flameState.bufs) gl.deleteBuffer(b);
   for (const v of flameState.vaos) gl.deleteVertexArray(v);
@@ -237,19 +241,39 @@ function ensureFlamePoints(fieldPixels) {
 
 const lerpArr = (a, b, m, out) => { for (let i = 0; i < out.length; i++) out[i] = a[i] + (b[i] - a[i]) * m; return out; };
 const flameX = new Float32Array(Flame.NT * Flame.TV * 4);
+const flameA = new Float32Array(Flame.NT * 8), flameVI = new Int32Array(Flame.NT * 4), flameVW = new Float32Array(Flame.NT * 4);
+
+// Packs the interpolated genome into affine params + up to 4 active variations per transform.
+function packFlame() {
+  const TV4 = Flame.TV * 4;
+  for (let t = 0; t < Flame.NT; t++) {
+    for (let k = 0; k < 8; k++) flameA[t * 8 + k] = flameX[t * TV4 + k];
+    const act = [];
+    for (let v = 0; v < Flame.VARS.length; v++) {
+      const w = flameX[t * TV4 + 8 + v];
+      if (Math.abs(w) > 1e-4) act.push([v, w]);
+    }
+    act.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+    for (let j = 0; j < 4; j++) {
+      flameVI[t * 4 + j] = j < act.length ? act[j][0] : 0;
+      flameVW[t * 4 + j] = j < act.length ? act[j][1] : 0;
+    }
+  }
+}
 
 function drawFlame(fA, fB, m, fx, vr, aspect, t) {
   const M = Flame.META, dom = m < 0.5 ? fA : fB;
   const fieldPixels = targets.w * targets.h / Math.max(1e-3, vr[2] * vr[3]);
-  ensureFlamePoints(fieldPixels);
+  ensureFlamePoints(targets.w * targets.h);
   lerpArr(fA.subarray(0, flameX.length), fB.subarray(0, flameX.length), m, flameX);
+  packFlame();
   const cum = [0, 0, 0, 0];
   let tot = 0;
   for (let k = 0; k < 4; k++) { tot += flameX[k * Flame.TV * 4 + 6]; cum[k] = tot; }
   const sym = dom[M], symShare = sym > 1 ? (sym - 1) / (sym - 1 + 2) : 0;
   const finalOn = fA[M + 2] > 0.5 || fB[M + 2] > 0.5 ? 1 : 0;
   const scale = Math.exp(Math.log(fA[M + 8]) + (Math.log(fB[M + 8]) - Math.log(fA[M + 8])) * m);
-  const decay = 0.82, steps = 2;
+  const decay = 0.955, steps = 1;
 
   gl.bindFramebuffer(gl.FRAMEBUFFER, targets.acc.fbo);
   gl.viewport(0, 0, targets.w, targets.h);
@@ -264,7 +288,9 @@ function drawFlame(fA, fB, m, fx, vr, aspect, t) {
   gl.blendFunc(gl.ONE, gl.ONE);
   const u = progFlame.u;
   gl.useProgram(progFlame.p);
-  gl.uniform4fv(u.uX, flameX);
+  gl.uniform4fv(u.uA, flameA);
+  gl.uniform4iv(u.uVI, flameVI);
+  gl.uniform4fv(u.uVW, flameVW);
   gl.uniform4f(u.uCum, cum[0], cum[1], cum[2], cum[3]);
   const forced = fx.sym > 1 ? fx.symMix * 0.45 : 0;
   const tunnel = fx.tunnel * 0.22, lattice = fx.lattice * 0.18;
