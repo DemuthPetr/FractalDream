@@ -30,14 +30,18 @@ sealed class AppSettings
         ["vignette"] = 0.5,
         ["engine"] = "both",
         ["flameShare"] = 0.5,
+        ["debug"] = false,
         // host only
         ["pauseWhenCovered"] = true,
+        ["remoteDebugging"] = false,
     };
 
     public JsonObject Values { get; private set; } = (JsonObject)Defaults.DeepClone();
 
     public string Mode => (string)Values["mode"] ?? "span";
     public bool PauseWhenCovered => (bool?)Values["pauseWhenCovered"] ?? true;
+    public bool Debug => (bool?)Values["debug"] ?? false;
+    public bool RemoteDebugging => (bool?)Values["remoteDebugging"] ?? false;
 
     public static AppSettings Load()
     {

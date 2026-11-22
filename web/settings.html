@@ -7,7 +7,7 @@
   :root { color-scheme: dark; --bg: #18181c; --panel: #222228; --line: #33333b; --text: #e8e8ee; --dim: #9a9aa8; --acc: #b48cff; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
-  body { display: grid; grid-template-columns: 380px 1fr; height: 100vh; }
+  body { display: grid; grid-template-columns: 430px 1fr; height: 100vh; }
   aside { overflow-y: auto; padding: 18px 20px 28px; border-right: 1px solid var(--line); }
   main { position: relative; background: #000; }
   iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
@@ -35,6 +35,10 @@
   .err { color: #ff8a8a; }
   .confirm { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-top: 8px; }
   .confirm p { margin: 0 0 4px; }
+  table.diag { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; margin-top: 6px; }
+  table.diag th, table.diag td { text-align: left; padding: 2px 4px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  table.diag th { color: var(--dim); font-weight: 600; }
+  .mono { font-family: Consolas, monospace; font-size: 12px; color: var(--dim); }
   [hidden] { display: none !important; }
   code { background: var(--panel); padding: 0 4px; border-radius: 4px; }
 </style>
@@ -100,6 +104,20 @@
     <label><input type="radio" name="mode" value="independent"> Independent <small>different fractals on each</small></label>
   </div>
 
+  <h2 class="hostonly">Diagnostics</h2>
+  <div class="hostonly">
+    <label class="check"><input type="checkbox" id="debug"> Debug overlay on the wallpaper <small>(FPS, timings, CPU/GPU, story values)</small></label>
+    <p class="mono" id="diagHost">measuring…</p>
+    <div style="overflow-x:auto"><table class="diag">
+      <thead><tr><th>Screen</th><th>State</th><th>FPS</th><th>JS ms</th><th title="GPU time per frame: flame / classic / post">GPU ms</th><th>Engine</th><th>Points</th><th>Render</th></tr></thead>
+      <tbody id="diagScreens"></tbody>
+    </table></div>
+    <p class="note">Per-screen numbers appear while the debug overlay is on. GPU ms needs GPU timer support in the driver.</p>
+    <label class="check"><input type="checkbox" id="remoteDebugging"> Remote debugging (DevTools on 127.0.0.1:9333) <small>restarts the app</small></label>
+    <p class="note" id="cdpNote"></p>
+    <div class="buttons"><button id="copyReport">Copy diagnostics report</button></div>
+  </div>
+
   <h2 class="hostonly">Windows</h2>
   <label class="check hostonly"><input type="checkbox" id="startWithWindows"> Start with Windows</label>
   <p class="note">Changes apply immediately to every monitor.</p>
@@ -128,7 +146,7 @@ function send(msg) { if (host) host.postMessage(msg); }
 
 function pushPreview() {
   // Preview always shows a single screen (mirror), with the current settings.
-  const s = Object.assign({}, state.settings, { mode: 'mirror' });
+  const s = Object.assign({}, state.settings, { mode: 'mirror', debug: false });
   preview.contentWindow && preview.contentWindow.postMessage({ type: 'settings', settings: s }, '*');
 }
 
@@ -156,6 +174,8 @@ function render() {
   for (const r of document.querySelectorAll('input[name=engine]')) r.checked = r.value === (s.engine || 'both');
   $('flameShareRow').style.display = (s.engine || 'both') === 'both' ? '' : 'none';
   $('pauseWhenCovered').checked = !!s.pauseWhenCovered;
+  $('debug').checked = !!s.debug;
+  $('remoteDebugging').checked = !!s.remoteDebugging;
   $('startWithWindows').checked = !!state.startWithWindows;
   pushPreview();
 }
@@ -177,6 +197,54 @@ $('openStories').onclick = () => send({ type: 'openStoriesFolder' });
 for (const r of document.querySelectorAll('input[name=mode]')) r.addEventListener('change', (e) => change({ mode: e.target.value }));
 for (const r of document.querySelectorAll('input[name=engine]')) r.addEventListener('change', (e) => { change({ engine: e.target.value }); render(); });
 $('pauseWhenCovered').addEventListener('change', (e) => change({ pauseWhenCovered: e.target.checked }));
+$('debug').addEventListener('change', (e) => change({ debug: e.target.checked }));
+$('remoteDebugging').addEventListener('change', (e) => {
+  $('cdpNote').textContent = 'Restarting…';
+  change({ remoteDebugging: e.target.checked });
+});
+
+// ---- diagnostics (host sends {type:'diag'} once a second while this window is open) ----
+let lastDiag = null;
+function onDiag(d) {
+  lastDiag = d;
+  const h = d.host;
+  $('diagHost').textContent = h
+    ? `App: CPU ${h.cpu.toFixed(1)} %  ·  GPU 3D ${h.gpu.toFixed(1)} % (whole system ${h.gpuTotal.toFixed(1)} %)  ·  VRAM ${h.vramMB} MB  ·  RAM ${h.ramMB} MB  ·  ${h.processes} processes`
+    : 'measuring…';
+  const rows = (d.screens || []).map((s) => {
+    const st = s.stats || {}, g = st.gpu;
+    const state = d.locked ? 'locked' : d.userPaused ? 'paused (tray)' : s.paused ? 'paused (covered)' : 'running';
+    const run = !s.paused && st.fps != null;
+    const cells = [
+      `${s.screen} <span class="note">${esc(s.bounds)}</span>`, state,
+      run ? `${st.fps} / ${st.cap}` : '–', run ? st.cpuMs.toFixed(2) : '–',
+      run && g ? `${g.flame.toFixed(1)} / ${g.classic.toFixed(1)} / ${g.post.toFixed(1)}` : '–',
+      st.engine || '–', st.points ? (st.points / 1e6).toFixed(2) + ' M' : '–', st.w ? `${st.w}×${st.h}` : '–',
+    ];
+    return '<tr>' + cells.map((c) => `<td>${c}</td>`).join('') + '</tr>';
+  });
+  $('diagScreens').innerHTML = rows.join('');
+  $('cdpNote').innerHTML = d.remoteDebugging
+    ? `DevTools: open <b>edge://inspect</b> (or chrome://inspect), add <code>127.0.0.1:9333</code>, or read <code>${esc(d.remoteDebugging)}/json</code>. Only reachable from this PC.`
+    : '';
+}
+function diagReport() {
+  const d = lastDiag || {}, gl = ((d.screens || []).find((s) => s.stats && s.stats.gl) || {}).stats;
+  const lines = [
+    `${d.app || 'Fractal Dream'}  ·  WebView2 ${d.webview || '?'}  ·  ${d.os || ''}`,
+    `GPU: ${gl ? gl.gl.renderer : '?'}  ·  WebGL ${gl ? gl.gl.version : '?'}  ·  float targets ${gl ? gl.gl.floatTargets : '?'}  ·  GPU timers ${gl ? gl.gl.gpuTimers : '?'}`,
+    $('diagHost').textContent,
+    ...(d.screens || []).map((s) => `screen ${s.screen} ${s.bounds}: ${s.paused ? 'paused' : 'running'}  ` + JSON.stringify(s.stats ? Object.assign({}, s.stats, { gl: undefined, type: undefined }) : {})),
+    'settings: ' + JSON.stringify(state.settings),
+    `story: ${state.settings.story || '(none)'}  ·  remote debugging: ${d.remoteDebugging || 'off'}`,
+  ];
+  return lines.join('\n');
+}
+$('copyReport').onclick = () => {
+  send({ type: 'copyReport', text: diagReport() });
+  $('copyReport').textContent = 'Copied';
+  setTimeout(() => ($('copyReport').textContent = 'Copy diagnostics report'), 1500);
+};
 $('startWithWindows').addEventListener('change', (e) => send({ type: 'startWithWindows', value: e.target.checked }));
 preview.addEventListener('load', pushPreview);
 
@@ -246,6 +314,7 @@ if (host) {
   host.addEventListener('message', (e) => {
     if (e.data && e.data.type === 'state') { state = e.data; render(); }
     else if (e.data && /^video/.test(e.data.type)) onVideoMessage(e.data);
+    else if (e.data && e.data.type === 'diag') onDiag(e.data);
   });
   send({ type: 'getState' });
   send({ type: 'videoCheck' });

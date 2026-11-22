@@ -12,6 +12,8 @@ Electric Sheep. Windows port of the KDE Plasma wallpaper of the same name.
 - **Story from a video**: paste a YouTube link (or pick a file) in Settings and the analyzer turns its motion,
   zoom, spin, colour, symmetry, flashes and darkness into a new story. Links are streamed, nothing is saved, and it shows the title and size first.
 - Pauses automatically on screens covered by a maximised or fullscreen window (games), and when the PC is locked.
+- **Diagnostics**: debug overlay (FPS, frame and GPU timings, CPU/GPU/VRAM/RAM of the app, story values),
+  live per-screen table in Settings, optional DevTools remote debugging, copyable report.
 - Tray icon: settings with live preview, story picker, monitor mode, next fractal, pause, start with Windows.
 
 ## Requirements

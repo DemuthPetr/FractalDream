@@ -15,10 +15,15 @@ sealed class WallpaperWindow : Form
     JsonObject pendingSettings;
 
     public Rectangle ScreenRect => screenRect;
+    public int Index { get; }
+    public bool Paused => paused;
+    /// <summary>Latest per-second stats posted by the page while diagnostics are on.</summary>
+    public JsonObject LastStats { get; private set; }
 
     public WallpaperWindow(Rectangle screenRect, Rectangle field, int index)
     {
         this.screenRect = screenRect;
+        Index = index;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
@@ -49,6 +54,7 @@ sealed class WallpaperWindow : Form
         core.WebMessageReceived += (_, e) =>
         {
             var msg = JsonNode.Parse(e.WebMessageAsJson) as JsonObject;
+            if ((string)msg?["type"] == "stats") { LastStats = msg; return; }
             if ((string)msg?["type"] == "ready")
             {
                 ready = true;
@@ -73,6 +79,8 @@ sealed class WallpaperWindow : Form
     }
 
     public void Skip() { if (ready) Post(new JsonObject { ["type"] = "skip" }); }
+
+    public void SendHostStats(JsonObject stats) { if (ready) Post(new JsonObject { ["type"] = "hostStats", ["stats"] = stats.DeepClone() }); }
 
     void Post(JsonObject o)
     {
@@ -106,12 +114,16 @@ static class WebHost
         [".png"] = "image/png", [".jpg"] = "image/jpeg", [".svg"] = "image/svg+xml", [".ico"] = "image/x-icon",
     };
 
-    public static Task<CoreWebView2Environment> CreateEnvironmentAsync()
+    public const int DebugPort = 9333;
+
+    public static Task<CoreWebView2Environment> CreateEnvironmentAsync(bool remoteDebugging)
     {
         string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FractalDream", "WebView2");
         // Chromium would otherwise treat the view behind the desktop icons as occluded and stop rendering.
-        var opts = new CoreWebView2EnvironmentOptions(
-            "--disable-features=CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-renderer-backgrounding --autoplay-policy=no-user-gesture-required");
+        string args = "--disable-features=CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-renderer-backgrounding --autoplay-policy=no-user-gesture-required";
+        // Remote debugging (Settings → Diagnostics): DevTools / CDP for every view on 127.0.0.1 only.
+        if (remoteDebugging) args += $" --remote-debugging-port={DebugPort} --remote-allow-origins=*";
+        var opts = new CoreWebView2EnvironmentOptions(args);
         return CoreWebView2Environment.CreateAsync(null, data, opts);
     }
 

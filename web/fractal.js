@@ -16,6 +16,7 @@ const DEFAULT_SETTINGS = {
   storyStart: 0,         // epoch seconds
   storyPace: 1.0,        // >1 = slower story
   vignette: 0.5,
+  debug: false,          // diagnostics overlay on every screen (host setting)
   engine: 'both',        // classic (escape-time) | flames | both
   flameShare: 0.5,       // in 'both': fraction of genomes that are flames (a story's `flames` overrides)
 };
@@ -136,6 +137,49 @@ const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer
 if (!gl) document.body.innerHTML = '<p style="color:#fff;font:16px sans-serif;padding:2em">WebGL2 is not available.</p>';
 const halfFloat = gl && !!gl.getExtension('EXT_color_buffer_float');
 const flamesOk = halfFloat;   // the flame accumulation buffer needs a float render target
+
+// ---------- diagnostics: GPU timers per pass (EXT_disjoint_timer_query_webgl2, if the driver has it) ----------
+const timerExt = gl && gl.getExtension('EXT_disjoint_timer_query_webgl2');
+const glInfo = (() => {
+  if (!gl) return {};
+  const dbgInfo = gl.getExtension('WEBGL_debug_renderer_info');
+  return {
+    renderer: dbgInfo ? gl.getParameter(dbgInfo.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+    vendor: dbgInfo ? gl.getParameter(dbgInfo.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR),
+    version: gl.getParameter(gl.VERSION), floatTargets: halfFloat, gpuTimers: !!timerExt,
+  };
+})();
+const diag = {
+  gpu: { flame: 0, classic: 0, post: 0 },   // ms, smoothed
+  cpuMs: 0, frameMs: 0, lastTs: 0, pending: [], host: null,
+};
+function diagActive() { return instance.debug || settings.debug; }
+function gpuBegin(name) {
+  if (!timerExt || !diagActive()) return null;
+  const q = gl.createQuery();
+  gl.beginQuery(timerExt.TIME_ELAPSED_EXT, q);
+  return { q, name };
+}
+function gpuEnd(t) {
+  if (!t) return;
+  gl.endQuery(timerExt.TIME_ELAPSED_EXT);
+  diag.pending.push(t);
+}
+function gpuCollect() {
+  if (!timerExt) return;
+  const disjoint = gl.getParameter(timerExt.GPU_DISJOINT_EXT);
+  while (diag.pending.length) {
+    const t = diag.pending[0];
+    if (!gl.getQueryParameter(t.q, gl.QUERY_RESULT_AVAILABLE)) break;
+    if (!disjoint) {
+      const ms = gl.getQueryParameter(t.q, gl.QUERY_RESULT) / 1e6;
+      diag.gpu[t.name] = diag.gpu[t.name] * 0.9 + ms * 0.1;
+    }
+    gl.deleteQuery(t.q);
+    diag.pending.shift();
+  }
+  if (diag.pending.length > 30) { for (const t of diag.pending) gl.deleteQuery(t.q); diag.pending = []; }
+}
 
 function compile(type, src) {
   const s = gl.createShader(type);
@@ -371,8 +415,10 @@ function frame(nowMs) {
   if (wFlame > 0.001) {
     const fA = flameGenome(idx + skip), fB = flameGenome(idx + skip + 1);
     // Morphing from a classic genome: hold the flame genome that is fading in.
+    const tq = gpuBegin('flame');
     drawFlame(eA ? fA : fB, eB ? fB : fA, eA && eB ? m : 0, fx, vr, aspect, t);
-  } else flameState.active = false;
+    gpuEnd(tq);
+  } else { flameState.active = false; diag.gpu.flame = 0; }
 
   // 1b) fractal -> targets.fractal
   gl.viewport(0, 0, targets.w, targets.h);
@@ -390,7 +436,9 @@ function frame(nowMs) {
   gl.uniform4f(u.uFxC, fx.zoomPhase % (Math.PI * 2), fx.rotPhase % (Math.PI * 2), fx.huePhase % 1, fx.flash);
   gl.uniform4f(u.uFxD, fx.fade, fx.noise, fx.sym, settings.vignette);
   gl.uniform1f(u.uBright, settings.brightness);
-  if (wFlame < 0.999) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  if (wFlame < 0.999) { const tq = gpuBegin('classic'); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gpuEnd(tq); }
+  else diag.gpu.classic = 0;
+  const tqPost = gpuBegin('post');
 
   // 2) blend with previous frame -> fb[cur]
   const prev = targets.fb[1 - targets.cur], out = targets.fb[targets.cur];
@@ -416,9 +464,11 @@ function frame(nowMs) {
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, out.tex);
   gl.uniform1i(progCopy.u.uTex, 0);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gpuEnd(tqPost);
   targets.cur = 1 - targets.cur;
 
-  state = { idx: idx + skip, morph: m, fx, story: story ? story.name : '(none)', engine: wFlame > 0.5 ? 'flame' : 'classic', points: flameState.n };
+  state = { idx: idx + skip, morph: m, fx, story: story ? story.name : '(none)', storyLen: story ? story.length : 0,
+            engine: wFlame > 0.5 ? 'flame' : 'classic', wFlame, points: wFlame > 0.001 ? flameState.n : 0 };
 }
 
 // ---------- loop with FPS cap ----------
@@ -428,16 +478,37 @@ function loop(ts) {
   requestAnimationFrame(loop);
   const minDt = 1000 / Math.max(1, settings.fps);
   if (ts - last < minDt - 2) return;
+  if (diag.lastTs) diag.frameMs = diag.frameMs * 0.9 + (ts - diag.lastTs) * 0.1;
+  diag.lastTs = ts;
   last = ts;
+  const c0 = performance.now();
   frame(ts);
+  diag.cpuMs = diag.cpuMs * 0.9 + (performance.now() - c0) * 0.1;
+  gpuCollect();
   fpsCount++;
-  if (ts - fpsTime > 1000) { fpsShown = fpsCount; fpsCount = 0; fpsTime = ts; updateDebug(); }
+  if (ts - fpsTime > 1000) {
+    fpsShown = fpsCount * 1000 / (ts - fpsTime); fpsCount = 0; fpsTime = ts;
+    updateDebug();
+    sendStats();
+  }
+}
+
+// Once a second while diagnostics are on: this screen's numbers to the host (Settings → Diagnostics).
+function sendStats() {
+  if (!diagActive() || !(window.chrome && window.chrome.webview)) return;
+  window.chrome.webview.postMessage({
+    type: 'stats', screen: instance.screen, fps: +fpsShown.toFixed(1), cap: settings.fps,
+    cpuMs: +diag.cpuMs.toFixed(2), gpu: { flame: +diag.gpu.flame.toFixed(2), classic: +diag.gpu.classic.toFixed(2), post: +diag.gpu.post.toFixed(2) },
+    w: targets.w, h: targets.h, engine: state.engine, points: state.points, genome: state.idx,
+    story: state.story, phase: state.fx ? state.fx.phase : '', gl: glInfo,
+  });
 }
 
 function setPaused(p) {
   if (p === paused) return;
   paused = p;
-  if (!paused) { targets.fresh = true; requestAnimationFrame(loop); }
+  if (!paused) { targets.fresh = true; diag.lastTs = 0; requestAnimationFrame(loop); }
+  else updateDebug();
 }
 
 // ---------- stories ----------
@@ -464,6 +535,7 @@ function applySettings(next) {
   if (settings.renderScale !== oldScale) targets.w = 0;
   if (settings.mode !== oldMode) { genomeCache.clear(); flameCache.clear(); }
   loadStory(settings.story);
+  updateDebug();
 }
 
 // Host (WebView2) messages: {type:'settings', settings:{...}} | {type:'pause', value:bool} | {type:'skip'}
@@ -473,6 +545,7 @@ if (window.chrome && window.chrome.webview) {
     if (msg.type === 'settings') applySettings(msg.settings || {});
     else if (msg.type === 'pause') setPaused(!!msg.value);
     else if (msg.type === 'skip') skip++;
+    else if (msg.type === 'hostStats') { diag.host = msg.stats; updateDebug(); }
   });
   window.chrome.webview.postMessage({ type: 'ready' });
 }
@@ -483,19 +556,32 @@ window.addEventListener('message', (e) => {
 
 // ---------- debug overlay ----------
 const dbg = document.getElementById('debug');
+let overlayLocal = null;   // D key: local override of the setting
 function updateDebug() {
-  if (!instance.debug || !state.fx) return;
-  dbg.style.display = 'block';
-  const fx = state.fx;
-  dbg.textContent =
-    `${fpsShown} fps  ${targets.w}x${targets.h}${halfFloat ? ' f16' : ''}\n` +
-    `genome ${state.idx} (${state.engine}${state.engine === 'flame' ? ', ' + (state.points / 1e6).toFixed(1) + 'M points' : ''})  morph ${state.morph.toFixed(2)}\n` +
-    `story ${state.story}${fx.phase ? '  phase "' + fx.phase + '"  t=' + fx.storyT.toFixed(0) + 's' : ''}\n` +
-    ['tunnel', 'spiral', 'lattice', 'breathing', 'drift', 'flash', 'fade'].map((k) => `${k} ${(+fx[k]).toFixed(2)}`).join('  ');
-}
-window.addEventListener('keydown', (e) => {
+  const on = overlayLocal != null ? overlayLocal : diagActive();
+  dbg.style.display = on ? 'block' : 'none';
+  if (!on || !state.fx) return;
+  const fx = state.fx, n = (v, d = 2) => (+v).toFixed(d);
+  const gpu = timerExt ? `GPU flame ${n(diag.gpu.flame)} · classic ${n(diag.gpu.classic)} · post ${n(diag.gpu.post)} ms`
+                       : 'GPU pass timers not available';
+  const h = diag.host;
+  const lines = [
+    `${paused ? 'PAUSED' : n(fpsShown, 1) + ' fps'} (cap ${settings.fps}) · frame ${n(diag.frameMs, 1)} ms · JS ${n(diag.cpuMs)} ms · ${gpu}`,
+    `render ${targets.w}×${targets.h} (${Math.round(settings.renderScale * 100)} %)${halfFloat ? ' f16' : ''} · ${settings.mode} · screen ${instance.screen}`,
+    `engine ${state.engine}${state.wFlame > 0 && state.wFlame < 1 ? ' (crossfade ' + n(state.wFlame) + ')' : ''} · genome ${state.idx} · morph ${n(state.morph)}` +
+      (state.points ? ` · ${n(state.points / 1e6)} M points` : ''),
+    `story ${state.story}${fx.phase ? ` · phase "${fx.phase}" · t ${n(fx.storyT % (state.storyLen || 1), 0)} / ${n(state.storyLen, 0)} s` : ''}`,
+    ['intensity', 'saturation', 'breathing', 'drift', 'tunnel', 'spiral', 'lattice', 'flash', 'fade', 'noise'].map((k) => `${k} ${n(fx[k])}`).join('  '),
+    `sym ${fx.sym}/${n(fx.symMix)}  trail ${n(fx.trail >= 0 ? fx.trail : settings.trail)}  flames ${fx.flames >= 0 ? n(fx.flames) : 'setting'}  ` +
+      `zoom ${n(fx.zoomSpeed, 3)}  rot ${n(fx.rotSpeed, 3)}  hue ${n(fx.hueSpeed, 3)}  morphRate ${n(fx.morphRate)}`,
+    h ? `app CPU ${n(h.cpu, 1)} % · app GPU 3D ${n(h.gpu, 1)} % (system ${n(h.gpuTotal, 1)} %) · VRAM ${h.vramMB} MB · RAM ${h.ramMB} MB · ${h.processes} processes`
+      : (window.chrome && window.chrome.webview ? 'host stats: waiting…' : 'host stats: only in the app'),
+    `${glInfo.renderer || ''}`,
+  ];
+  dbg.textContent = lines.join('\n');
+}window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') { skip++; e.preventDefault(); }
-  if (e.code === 'KeyD') { instance.debug = !instance.debug; dbg.style.display = instance.debug ? 'block' : 'none'; }
+  if (e.code === 'KeyD') { overlayLocal = !(overlayLocal != null ? overlayLocal : diagActive()); updateDebug(); }
 });
 
 if (gl) {

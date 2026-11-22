@@ -66,6 +66,9 @@ sealed class SettingsWindow : Form
             case "videoStart":
                 app.Import.Start((string)msg["src"] ?? "", (string)msg["name"]);
                 return;
+            case "copyReport":
+                try { Clipboard.SetText((string)msg["text"] ?? ""); } catch { }
+                return;
             case "videoCancel":
                 app.Import.Cancel();
                 return;
@@ -98,6 +101,13 @@ sealed class SettingsWindow : Form
     {
         var result = await work;
         Post(new JsonObject { ["type"] = type, [key] = result });
+    }
+
+    /// <summary>Live diagnostics from App, once a second while this window is open.</summary>
+    public void OnDiagnostics(JsonObject d)
+    {
+        d["type"] = "diag";
+        Post(d);
     }
 
     /// <summary>Progress of a video import (from App). After "done" the story list has changed.</summary>

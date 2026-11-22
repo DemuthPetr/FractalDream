@@ -12,14 +12,19 @@ sealed class App : ApplicationContext
     readonly List<WallpaperWindow> windows = new();
     readonly System.Windows.Forms.Timer coverTimer = new() { Interval = 1000 };
     readonly System.Windows.Forms.Timer rebuildTimer = new() { Interval = 1500 };
+    readonly System.Windows.Forms.Timer diagTimer = new() { Interval = 1000 };
+    readonly Diagnostics diagnostics = new();
+    JsonObject lastHostStats;
+    readonly bool showSettingsOnStart;
     readonly MessageWindow messages;
     CoreWebView2Environment env;
     SettingsWindow settingsWindow;
     public readonly VideoImport Import = new();
     bool userPaused, locked;
 
-    public App()
+    public App(bool showSettings = false)
     {
+        showSettingsOnStart = showSettings;
         tray.Icon = LoadIcon();
         tray.Text = "Fractal Dream";
         tray.Visible = true;
@@ -29,6 +34,7 @@ sealed class App : ApplicationContext
         BuildMenu();
 
         coverTimer.Tick += (_, _) => UpdatePause();
+        diagTimer.Tick += (_, _) => UpdateDiagnostics();
         rebuildTimer.Tick += async (_, _) => { rebuildTimer.Stop(); await RebuildAsync(); };
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
         SystemEvents.SessionSwitch += OnSessionSwitch;
@@ -43,7 +49,7 @@ sealed class App : ApplicationContext
     {
         try
         {
-            env = await WebHost.CreateEnvironmentAsync();
+            env = await WebHost.CreateEnvironmentAsync(settings.RemoteDebugging);
         }
         catch (Exception ex)
         {
@@ -54,6 +60,49 @@ sealed class App : ApplicationContext
         }
         await RebuildAsync();
         coverTimer.Start();
+        diagTimer.Start();
+        if (showSettingsOnStart) ShowSettings();
+    }
+
+    // ---------- diagnostics ----------
+    bool DiagnosticsWanted => settings.Debug || settingsWindow is { IsDisposed: false };
+
+    /// <summary>Every second while the overlay is on or Settings is open: sample CPU/GPU/RAM and share it.</summary>
+    void UpdateDiagnostics()
+    {
+        if (!DiagnosticsWanted) { lastHostStats = null; return; }
+        lastHostStats = diagnostics.Sample();
+        if (settings.Debug) foreach (var w in windows) w.SendHostStats(lastHostStats);
+        if (settingsWindow is { IsDisposed: false }) settingsWindow.OnDiagnostics(GetDiagnostics());
+    }
+
+    public JsonObject GetDiagnostics() => new()
+    {
+        ["host"] = lastHostStats?.DeepClone(),
+        ["screens"] = new JsonArray(windows.Select(w => (JsonNode)new JsonObject
+        {
+            ["screen"] = w.Index,
+            ["bounds"] = $"{w.ScreenRect.X},{w.ScreenRect.Y} {w.ScreenRect.Width}×{w.ScreenRect.Height}",
+            ["paused"] = w.Paused,
+            ["stats"] = w.LastStats?.DeepClone(),
+        }).ToArray()),
+        ["app"] = $"Fractal Dream {typeof(App).Assembly.GetName().Version}",
+        ["webview"] = env?.BrowserVersionString,
+        ["os"] = System.Environment.OSVersion.VersionString,
+        ["remoteDebugging"] = settings.RemoteDebugging ? $"http://127.0.0.1:{WebHost.DebugPort}" : null,
+        ["userPaused"] = userPaused,
+        ["locked"] = locked,
+    };
+
+    /// <summary>Starts a new instance (it waits for this one to exit) and quits.</summary>
+    public void Restart(bool openSettings)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = false };
+        psi.ArgumentList.Add("--wait-for");
+        psi.ArgumentList.Add(System.Environment.ProcessId.ToString());
+        if (openSettings) psi.ArgumentList.Add("--settings");
+        System.Diagnostics.Process.Start(psi);
+        ExitThread();
     }
 
     async Task RebuildAsync()
@@ -123,8 +172,11 @@ sealed class App : ApplicationContext
 
     public void ApplySettings(JsonObject incoming)
     {
+        bool cdpBefore = settings.RemoteDebugging;
         if (!settings.Merge(incoming)) return;
         settings.Save();
+        // The DevTools port is a browser start-up flag: switching it needs a fresh WebView2 environment.
+        if (settings.RemoteDebugging != cdpBefore) { Restart(openSettings: settingsWindow is { IsDisposed: false }); return; }
         foreach (var w in windows) w.SendSettings(settings.Values);
         UpdatePause();
     }
@@ -207,6 +259,8 @@ sealed class App : ApplicationContext
             ApplySettings(new JsonObject { ["pauseWhenCovered"] = !settings.PauseWhenCovered })) { Checked = settings.PauseWhenCovered });
         m.Items.Add(new ToolStripMenuItem("Start with Windows", null, (_, _) => AppSettings.StartWithWindows = !AppSettings.StartWithWindows)
             { Checked = AppSettings.StartWithWindows });
+        m.Items.Add(new ToolStripMenuItem("Debug overlay", null, (_, _) => ApplySettings(new JsonObject { ["debug"] = !settings.Debug }))
+            { Checked = settings.Debug, ToolTipText = "FPS, frame and GPU timings, CPU/GPU/RAM use, story values on every screen" });
         m.Items.Add(new ToolStripSeparator());
         m.Items.Add("Exit", null, (_, _) => ExitThread());
     }
@@ -220,6 +274,7 @@ sealed class App : ApplicationContext
     protected override void ExitThreadCore()
     {
         coverTimer.Stop();
+        diagTimer.Stop();
         Import.Kill();
         SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         SystemEvents.SessionSwitch -= OnSessionSwitch;
