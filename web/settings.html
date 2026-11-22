@@ -106,14 +106,14 @@
 
   <h2 class="hostonly">Diagnostics</h2>
   <div class="hostonly">
-    <label class="check"><input type="checkbox" id="debug"> Debug overlay on the wallpaper <small>(FPS, timings, CPU/GPU, story values)</small></label>
-    <p class="mono" id="diagHost">measuring…</p>
+    <label class="check"><input type="checkbox" id="debug"> Debugging <small>(overlay on the wallpaper + the stats below; off by default)</small></label>
+    <p class="mono" id="diagHost">Off. Turn on Debugging to measure.</p>
     <div style="overflow-x:auto"><table class="diag">
       <thead><tr><th>Screen</th><th>State</th><th>FPS</th><th>JS ms</th><th title="GPU time per frame: flame / classic / post">GPU ms</th><th>Engine</th><th>Points</th><th>Render</th></tr></thead>
       <tbody id="diagScreens"></tbody>
     </table></div>
-    <p class="note">Per-screen numbers appear while the debug overlay is on. GPU ms needs GPU timer support in the driver.</p>
-    <label class="check"><input type="checkbox" id="remoteDebugging"> Remote debugging (DevTools on 127.0.0.1:9333) <small>restarts the app</small></label>
+    <p class="note">Nothing is measured while Debugging is off. GPU ms needs GPU timer support in the driver.</p>
+    <label class="check"><input type="checkbox" id="remoteDebugging"> Remote debugging <small>(developer tools for the wallpaper on 127.0.0.1:9333; only for troubleshooting; restarts the app)</small></label>
     <p class="note" id="cdpNote"></p>
     <div class="buttons"><button id="copyReport">Copy diagnostics report</button></div>
   </div>
@@ -197,7 +197,11 @@ $('openStories').onclick = () => send({ type: 'openStoriesFolder' });
 for (const r of document.querySelectorAll('input[name=mode]')) r.addEventListener('change', (e) => change({ mode: e.target.value }));
 for (const r of document.querySelectorAll('input[name=engine]')) r.addEventListener('change', (e) => { change({ engine: e.target.value }); render(); });
 $('pauseWhenCovered').addEventListener('change', (e) => change({ pauseWhenCovered: e.target.checked }));
-$('debug').addEventListener('change', (e) => change({ debug: e.target.checked }));
+$('debug').addEventListener('change', (e) => {
+  change({ debug: e.target.checked });
+  if (!e.target.checked) { $('diagScreens').innerHTML = ''; $('diagHost').textContent = 'Off. Turn on Debugging to measure.'; }
+  else $('diagHost').textContent = 'measuring…';
+});
 $('remoteDebugging').addEventListener('change', (e) => {
   $('cdpNote').textContent = 'Restarting…';
   change({ remoteDebugging: e.target.checked });
@@ -210,7 +214,7 @@ function onDiag(d) {
   const h = d.host;
   $('diagHost').textContent = h
     ? `App: CPU ${h.cpu.toFixed(1)} %  ·  GPU 3D ${h.gpu.toFixed(1)} % (whole system ${h.gpuTotal.toFixed(1)} %)  ·  VRAM ${h.vramMB} MB  ·  RAM ${h.ramMB} MB  ·  ${h.processes} processes`
-    : 'measuring…';
+    : (state.settings.debug ? 'measuring…' : 'Off. Turn on Debugging to measure.');
   const rows = (d.screens || []).map((s) => {
     const st = s.stats || {}, g = st.gpu;
     const state = d.locked ? 'locked' : d.userPaused ? 'paused (tray)' : s.paused ? 'paused (covered)' : 'running';

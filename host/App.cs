@@ -65,12 +65,18 @@ sealed class App : ApplicationContext
     }
 
     // ---------- diagnostics ----------
-    bool DiagnosticsWanted => settings.Debug || settingsWindow is { IsDisposed: false };
+    // Off by default: nothing is sampled unless the user turns debugging on.
+    bool DiagnosticsWanted => settings.Debug;
 
-    /// <summary>Every second while the overlay is on or Settings is open: sample CPU/GPU/RAM and share it.</summary>
+    /// <summary>Every second while debugging is on: sample CPU/GPU/RAM and share it with the screens and Settings.</summary>
     void UpdateDiagnostics()
     {
-        if (!DiagnosticsWanted) { lastHostStats = null; return; }
+        if (!DiagnosticsWanted)
+        {
+            if (lastHostStats != null && settingsWindow is { IsDisposed: false }) settingsWindow.OnDiagnostics(GetDiagnostics());
+            lastHostStats = null;
+            return;
+        }
         lastHostStats = diagnostics.Sample();
         if (settings.Debug) foreach (var w in windows) w.SendHostStats(lastHostStats);
         if (settingsWindow is { IsDisposed: false }) settingsWindow.OnDiagnostics(GetDiagnostics());
