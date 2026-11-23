@@ -1,7 +1,8 @@
 # Fractal Dream for Windows
 
 An animated desktop wallpaper that endlessly generates and morphs random fractals, in the spirit of
-Electric Sheep. Windows port of the KDE Plasma wallpaper of the same name.
+Electric Sheep. Windows port of the KDE Plasma wallpaper of the same name
+([DemuthPetr/FractalDream-Plasma](https://github.com/DemuthPetr/FractalDream-Plasma)).
 
 - Renders behind the desktop icons on every monitor: **Span** (one image across all), **Mirror**, or **Independent**.
 - **Stories**: looping arcs (onset → peak → afterglow, form constants, breakthrough…) that drive tunnels,

@@ -1,12 +1,19 @@
 """Tests the analyzer core on synthetic frames (no ffmpeg needed).
 
-  python -I analyzer\\test_analyzer.py
+  python -I analyzer\\test_analyzer.py    (Windows repo)
+  python3 -I tests/test_analyzer.py      (Plasma repo)
 """
 import math
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True   # keep __pycache__ out of the shipped folders
+# Windows repo: next to the analyzer (analyzer/); Plasma repo: tests/ -> package/contents/code/
+_here = os.path.dirname(os.path.abspath(__file__))
+for _d in (_here, os.path.join(_here, '..', 'package', 'contents', 'code')):
+    if os.path.isfile(os.path.join(_d, 'analyze_video.py')):
+        sys.path.insert(0, _d)
+        break
 import analyze_video as av  # noqa: E402
 
 W, H = av.W, av.H

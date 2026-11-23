@@ -1,9 +1,12 @@
-{ "name": "Hyperspace", "description": "Trip-simulation arc of a DMT breakthrough: a fast rush, an unfolding chrysanthemum, a dense hyperspace lattice, and a quick return. About 7 minutes.",
-  "phases": [
-    { "name": "calm", "duration": 40, "ramp": 15, "fx": { "intensity": 0.8, "saturation": 0.9, "drift": 0.12, "morphRate": 0.6 } },
-    { "name": "rush", "duration": 45, "ramp": 35, "fx": { "intensity": 1.15, "saturation": 1.3, "drift": 0.6, "spiral": 0.4, "noise": 0.2, "zoomSpeed": 0.35, "rotSpeed": 0.1, "hueSpeed": 0.06, "morphRate": 2.8, "trail": 0.85 } },
-    { "name": "chrysanthemum", "duration": 60, "ramp": 15, "fx": { "intensity": 1.25, "saturation": 1.6, "tunnel": 0.5, "spiral": 0.6, "symMix": 1, "sym": 12, "flash": 0.15, "zoomSpeed": 0.2, "rotSpeed": 0.12, "hueSpeed": 0.08, "morphRate": 2.0, "trail": 0.9 } },
-    { "name": "hyperspace", "duration": 120, "ramp": 20, "fx": { "intensity": 1.25, "saturation": 1.6, "lattice": 0.65, "tunnel": 0.3, "symMix": 1, "sym": 8, "breathing": 0.3, "noise": 0.1, "zoomSpeed": 0.1, "rotSpeed": 0.05, "hueSpeed": 0.07, "morphRate": 1.6, "trail": 0.88 } },
-    { "name": "return", "duration": 90, "ramp": 45, "fx": { "intensity": 0.95, "saturation": 1.15, "breathing": 0.3, "drift": 0.25, "hueSpeed": 0.03, "zoomSpeed": 0.05, "morphRate": 0.9, "trail": 0.8 } },
-    { "name": "afterglow", "duration": 60, "ramp": 40, "fx": { "intensity": 0.85, "saturation": 1.0, "drift": 0.15, "morphRate": 0.6 } }
-  ] }
+{
+ "name": "Hyperspace",
+ "description": "Trip-simulation arc of a DMT breakthrough: a fast rush, an unfolding chrysanthemum, a dense hyperspace lattice, and a quick return. About 7 minutes.",
+ "phases": [
+  {"name": "Calm", "duration": 40, "ramp": 15, "fx": {"intensity": 0.8, "saturation": 0.9, "drift": 0.12, "morphRate": 0.6, "zoomSpeed": 0.05, "rotSpeed": 0.02, "hueSpeed": 0.01}},
+  {"name": "Rush", "duration": 45, "ramp": 35, "fx": {"intensity": 1.15, "saturation": 1.3, "drift": 0.6, "spiral": 0.4, "noise": 0.2, "zoomSpeed": 0.35, "rotSpeed": 0.1, "hueSpeed": 0.06, "morphRate": 2.8, "trail": 0.85}},
+  {"name": "Chrysanthemum", "duration": 60, "ramp": 15, "fx": {"intensity": 1.25, "saturation": 1.6, "tunnel": 0.5, "spiral": 0.6, "symMix": 1, "sym": 12, "flash": 0.15, "zoomSpeed": 0.2, "rotSpeed": 0.12, "hueSpeed": 0.08, "morphRate": 2.0, "trail": 0.9, "drift": 0.15}},
+  {"name": "Hyperspace", "duration": 120, "ramp": 20, "fx": {"intensity": 1.25, "saturation": 1.6, "lattice": 0.65, "tunnel": 0.3, "symMix": 1, "sym": 8, "breathing": 0.3, "noise": 0.1, "zoomSpeed": 0.1, "rotSpeed": 0.05, "hueSpeed": 0.07, "morphRate": 1.6, "trail": 0.88, "drift": 0.15}},
+  {"name": "Return", "duration": 90, "ramp": 45, "fx": {"intensity": 0.95, "saturation": 1.15, "breathing": 0.3, "drift": 0.25, "hueSpeed": 0.03, "zoomSpeed": 0.05, "morphRate": 0.9, "trail": 0.8, "rotSpeed": 0.02}},
+  {"name": "Afterglow", "duration": 60, "ramp": 40, "fx": {"intensity": 0.85, "saturation": 1.0, "drift": 0.15, "morphRate": 0.6, "zoomSpeed": 0.05, "rotSpeed": 0.02, "hueSpeed": 0.01}}
+ ]
+}

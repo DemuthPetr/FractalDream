@@ -1,9 +1,12 @@
-{ "name": "Mushroom trip", "description": "Trip-simulation arc: breathing surfaces come up, colours deepen, organic geometry peaks in a slow tunnel, then a long warm comedown. About 14 minutes.",
-  "phases": [
-    { "name": "baseline", "duration": 60, "fx": { "intensity": 0.85, "saturation": 0.9, "drift": 0.1, "morphRate": 0.6 } },
-    { "name": "come-up", "duration": 150, "ramp": 120, "fx": { "intensity": 0.95, "saturation": 1.2, "breathing": 0.35, "drift": 0.35, "hueSpeed": 0.02, "morphRate": 0.8, "trail": 0.7 } },
-    { "name": "visuals", "duration": 150, "ramp": 60, "fx": { "intensity": 1.05, "saturation": 1.4, "breathing": 0.5, "drift": 0.5, "lattice": 0.35, "symMix": 0.6, "sym": 6, "hueSpeed": 0.03, "zoomSpeed": 0.06, "morphRate": 1.1, "trail": 0.8 } },
-    { "name": "peak", "duration": 180, "ramp": 60, "fx": { "intensity": 1.15, "saturation": 1.5, "breathing": 0.45, "drift": 0.55, "tunnel": 0.55, "spiral": 0.3, "symMix": 1, "sym": 8, "hueSpeed": 0.05, "zoomSpeed": 0.12, "rotSpeed": 0.05, "morphRate": 1.4, "trail": 0.85 } },
-    { "name": "plateau", "duration": 120, "ramp": 60, "fx": { "intensity": 1.0, "saturation": 1.3, "breathing": 0.55, "drift": 0.45, "lattice": 0.2, "symMix": 0.4, "sym": 6, "hueSpeed": 0.025, "zoomSpeed": 0.05, "morphRate": 0.9, "trail": 0.8 } },
-    { "name": "comedown", "duration": 180, "ramp": 120, "fx": { "intensity": 0.9, "saturation": 1.05, "breathing": 0.2, "drift": 0.2, "hueSpeed": 0.012, "zoomSpeed": 0.03, "morphRate": 0.6, "trail": 0.65 } }
-  ] }
+{
+ "name": "Mushroom trip",
+ "description": "Trip-simulation arc: breathing surfaces come up, colours deepen, organic geometry peaks in a slow tunnel, then a long warm comedown. About 14 minutes.",
+ "phases": [
+  {"name": "Baseline", "duration": 60, "fx": {"intensity": 0.85, "saturation": 0.9, "drift": 0.1, "morphRate": 0.6, "zoomSpeed": 0.05, "rotSpeed": 0.02, "hueSpeed": 0.01}},
+  {"name": "Come-up", "duration": 150, "ramp": 120, "fx": {"intensity": 0.95, "saturation": 1.2, "breathing": 0.35, "drift": 0.35, "hueSpeed": 0.02, "morphRate": 0.8, "trail": 0.7, "zoomSpeed": 0.05, "rotSpeed": 0.02}},
+  {"name": "Visuals", "duration": 150, "ramp": 60, "fx": {"intensity": 1.05, "saturation": 1.4, "breathing": 0.5, "drift": 0.5, "lattice": 0.35, "symMix": 0.6, "sym": 6, "hueSpeed": 0.03, "zoomSpeed": 0.06, "morphRate": 1.1, "trail": 0.8, "rotSpeed": 0.02}},
+  {"name": "Peak", "duration": 180, "ramp": 60, "fx": {"intensity": 1.15, "saturation": 1.5, "breathing": 0.45, "drift": 0.55, "tunnel": 0.55, "spiral": 0.3, "symMix": 1, "sym": 8, "hueSpeed": 0.05, "zoomSpeed": 0.12, "rotSpeed": 0.05, "morphRate": 1.4, "trail": 0.85}},
+  {"name": "Plateau", "duration": 120, "ramp": 60, "fx": {"intensity": 1.0, "saturation": 1.3, "breathing": 0.55, "drift": 0.45, "lattice": 0.2, "symMix": 0.4, "sym": 6, "hueSpeed": 0.025, "zoomSpeed": 0.05, "morphRate": 0.9, "trail": 0.8, "rotSpeed": 0.02}},
+  {"name": "Comedown", "duration": 180, "ramp": 120, "fx": {"intensity": 0.9, "saturation": 1.05, "breathing": 0.2, "drift": 0.2, "hueSpeed": 0.012, "zoomSpeed": 0.03, "morphRate": 0.6, "trail": 0.65, "rotSpeed": 0.02}}
+ ]
+}
