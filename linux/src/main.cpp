@@ -46,6 +46,7 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     QApplication::setQuitOnLastWindowClosed(false);
     QGuiApplication::setDesktopFileName("fractaldream");
+    QGuiApplication::setApplicationDisplayName("Fractal Dream");   // tray item title
     const bool showSettings = args.contains("--settings");
 
     // Single instance: a second start just opens the settings of the running one.
