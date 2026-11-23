@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Same settings and defaults as the Windows and Linux apps (web/fractal.js DEFAULT_SETTINGS). -->
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <!-- 0 span, 1 mirror, 2 independent -->
+    <entry name="MultiMonitor" type="Int"><default>0</default></entry>
+    <entry name="Speed" type="Double"><default>1.0</default></entry>
+    <entry name="HoldSeconds" type="Double"><default>12</default></entry>
+    <entry name="MorphSeconds" type="Double"><default>8</default></entry>
+    <entry name="Brightness" type="Double"><default>1.0</default></entry>
+    <entry name="RenderScale" type="Double"><default>0.6</default></entry>
+    <entry name="Trail" type="Double"><default>0.55</default></entry>
+    <entry name="Fps" type="Int"><default>30</default></entry>
+    <!-- "" (none), builtin:<file> or user:<file> -->
+    <entry name="Story" type="String"><default></default></entry>
+    <entry name="StoryStart" type="Double"><default>0</default></entry>
+    <entry name="StoryPace" type="Double"><default>1.0</default></entry>
+    <entry name="Vignette" type="Double"><default>0.5</default></entry>
+    <!-- both | classic | flames -->
+    <entry name="Engine" type="String"><default>both</default></entry>
+    <entry name="FlameShare" type="Double"><default>0.5</default></entry>
+    <!-- bold | lace -->
+    <entry name="Style" type="String"><default>bold</default></entry>
+    <entry name="Debug" type="Bool"><default>false</default></entry>
+    <entry name="PauseWhenCovered" type="Bool"><default>true</default></entry>
+    <!-- bumped by the tray app's "Next fractal" -->
+    <entry name="Skip" type="Int"><default>0</default></entry>
+  </group>
+</kcfg>

@@ -5,3 +5,4 @@ dist/
 *.user
 .claude/settings.local.json
 __pycache__/
+linux/build/

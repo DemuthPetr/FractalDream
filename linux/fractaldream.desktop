@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Fractal Dream
+GenericName=Animated wallpaper
+Comment=Endlessly morphing fractals behind your desktop
+Exec=fractaldream --settings
+Icon=fractaldream
+Categories=Utility;
+Keywords=wallpaper;fractal;screensaver;
+StartupNotify=false

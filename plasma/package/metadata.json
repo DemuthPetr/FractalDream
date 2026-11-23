@@ -1,0 +1,20 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Petr Demuth",
+                "Email": "214657403+DemuthPetr@users.noreply.github.com"
+            }
+        ],
+        "Category": "",
+        "Description": "Endlessly morphing random fractals, in the spirit of Electric Sheep",
+        "Icon": "preferences-desktop-wallpaper",
+        "Id": "org.petr.fractaldream",
+        "License": "GPLv3+",
+        "Name": "Fractal Dream",
+        "Version": "2.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-KDE-ParentApp": "org.kde.plasmashell"
+}
