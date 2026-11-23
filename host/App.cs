@@ -248,11 +248,17 @@ sealed class App : ApplicationContext
         story.DropDownItems.Add("Restart story", null, (_, _) => RestartStory());
         m.Items.Add(story);
 
-        var style = new ToolStripMenuItem("Style");
+        var engine = new ToolStripMenuItem("Engine");
         string eng = (string)settings.Values["engine"] ?? "both";
         foreach (var (id, label) in new[] { ("both", "Both (classic and flames)"), ("classic", "Classic fractals"), ("flames", "Fractal flames") })
-            style.DropDownItems.Add(new ToolStripMenuItem(label, null, (_, _) => ApplySettings(new JsonObject { ["engine"] = id })) { Checked = eng == id });
-        m.Items.Add(style);
+            engine.DropDownItems.Add(new ToolStripMenuItem(label, null, (_, _) => ApplySettings(new JsonObject { ["engine"] = id })) { Checked = eng == id });
+        m.Items.Add(engine);
+
+        var look = new ToolStripMenuItem("Look");   // which classic shader (same names as the Linux tray)
+        string sty = (string)settings.Values["style"] ?? "bold";
+        foreach (var (id, label) in new[] { ("bold", "Bold (big graphic shapes, deep blacks)"), ("lace", "Lace (dense glowing filaments)") })
+            look.DropDownItems.Add(new ToolStripMenuItem(label, null, (_, _) => ApplySettings(new JsonObject { ["style"] = id })) { Checked = sty == id });
+        m.Items.Add(look);
 
         var mode = new ToolStripMenuItem("Monitors");
         foreach (var (id, label) in new[] { ("span", "Span (one image across all)"), ("mirror", "Mirror (same on each)"), ("independent", "Independent (different on each)") })

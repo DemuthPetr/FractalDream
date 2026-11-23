@@ -29,6 +29,7 @@ sealed class AppSettings
         ["storyPace"] = 1.0,
         ["vignette"] = 0.5,
         ["engine"] = "both",
+        ["style"] = "bold",        // classic shader: bold (Windows' original) | lace (Plasma's)
         ["flameShare"] = 0.5,
         ["debug"] = false,
         // host only
