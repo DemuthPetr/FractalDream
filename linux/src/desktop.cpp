@@ -148,6 +148,10 @@ QList<QRect> coveringRects(bool *supported)
                      aCur = atom(c, "_NET_CURRENT_DESKTOP"), aType = atom(c, "_NET_WM_WINDOW_TYPE"),
                      aTypeDesk = atom(c, "_NET_WM_WINDOW_TYPE_DESKTOP");
     const auto cur = cardinals(c, root, aCur, XCB_ATOM_CARDINAL);
+    // Show Desktop hides windows without changing their state: nothing covers the desktop then.
+    const auto showing = cardinals(c, root, atom(c, "_NET_SHOWING_DESKTOP"), XCB_ATOM_CARDINAL);
+    if (!showing.isEmpty() && showing[0])
+        return out;
     const qreal dpr = qGuiApp->primaryScreen() ? qGuiApp->primaryScreen()->devicePixelRatio() : 1.0;
     for (uint32_t w : cardinals(c, root, atom(c, "_NET_CLIENT_LIST"), XCB_ATOM_WINDOW)) {
         if (cardinals(c, w, aType, XCB_ATOM_ATOM).contains(aTypeDesk))

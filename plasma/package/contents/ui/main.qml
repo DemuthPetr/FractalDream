@@ -6,6 +6,7 @@ import QtWebChannel
 import org.kde.plasma.plasmoid
 import org.kde.plasma.plasma5support as P5Support
 import org.kde.taskmanager as TaskManager
+import org.kde.kwindowsystem
 
 // Fractal Dream for Plasma: the shared web renderer (contents/web, the same files as the Windows and
 // Linux apps) in a WebEngineView, one per screen. Plasma keeps a separate config per screen, so every
@@ -221,7 +222,8 @@ WallpaperItem {
         running: true
         onTriggered: {
             var covered = false
-            if (root.configuration.PauseWhenCovered) {
+            // Show Desktop hides windows without minimising them: the desktop is visible then.
+            if (root.configuration.PauseWhenCovered && !KWindowSystem.showingDesktop) {
                 for (var i = 0; i < tasks.count && !covered; ++i) {
                     var idx = tasks.index(i, 0)
                     covered = tasks.data(idx, TaskManager.AbstractTasksModel.IsFullScreen) === true
