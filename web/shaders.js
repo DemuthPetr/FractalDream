@@ -159,6 +159,12 @@ uniform float uTrail;
 uniform float uChroma;
 uniform sampler2D uFlame;
 uniform float uMix;       // 0 = classic fractal, 1 = flame
+uniform float uSplit;     // story 'chroma': RGB split of the new frame (Plasma: off = (uv-0.5)*chroma*0.02)
+
+vec3 newAt(vec2 uv) {
+  return uMix <= 0.0 ? texture(uNew, uv).rgb : uMix >= 1.0 ? texture(uFlame, uv).rgb
+       : mix(texture(uNew, uv).rgb, texture(uFlame, uv).rgb, uMix);
+}
 
 vec2 zoomed(vec2 local, float k) {
   vec2 f = uViewRect.xy + local * uViewRect.zw;
@@ -167,8 +173,13 @@ vec2 zoomed(vec2 local, float k) {
 }
 
 void main() {
-  vec3 n = uMix <= 0.0 ? texture(uNew, vUv).rgb : uMix >= 1.0 ? texture(uFlame, vUv).rgb
-         : mix(texture(uNew, vUv).rgb, texture(uFlame, vUv).rgb, uMix);
+  vec3 n;
+  if (uSplit > 0.0) {
+    // offset is measured from the centre of the whole field (span-aware), converted to this screen
+    vec2 f = uViewRect.xy + vUv * uViewRect.zw;
+    vec2 off = (f - 0.5) * uSplit * 0.02 / uViewRect.zw;
+    n = vec3(newAt(vUv + off).r, newAt(vUv).g, newAt(vUv - off).b);
+  } else n = newAt(vUv);
   float k = 0.993;
   float ch = uChroma * 0.004;
   vec3 o = vec3(texture(uPrev, zoomed(vUv, k - ch)).r,

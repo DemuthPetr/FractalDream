@@ -1,5 +1,1 @@
-{ "name": "Gentle drift", "description": "Low-key ambient background. Soft colours, slow changes.",
-  "phases": [
-    { "name": "drift", "duration": 300, "ramp": 120, "fx": { "intensity": 0.75, "saturation": 0.8, "drift": 0.3, "breathing": 0.15, "zoomSpeed": 0.02, "rotSpeed": 0.01, "hueSpeed": 0.004, "morphRate": 0.5, "trail": 0.7 } },
-    { "name": "glow", "duration": 300, "ramp": 120, "fx": { "intensity": 0.85, "saturation": 0.95, "drift": 0.4, "breathing": 0.25, "zoomSpeed": 0.03, "rotSpeed": -0.01, "hueSpeed": 0.008, "morphRate": 0.6, "trail": 0.8 } }
-  ] }
+{"name":"Gentle drift","description":"Subtle and calm (~25 min). Slightly richer colour, soft breathing and drifting, slow changes. Good as an everyday background.","phases":[{"name":"Settle","duration":300,"ramp":200,"fx":{"breathing":0.15,"drift":0.15,"saturation":1.1,"morphRate":0.6,"trail":0.7,"zoomSpeed":0,"rotSpeed":0,"hueSpeed":0}},{"name":"Glow","duration":600,"ramp":300,"fx":{"breathing":0.3,"drift":0.3,"saturation":1.25,"hueSpeed":0.003,"morphRate":0.8,"trail":0.8,"intensity":1.1,"zoomSpeed":0,"rotSpeed":0}},{"name":"Ease","duration":600,"ramp":300,"fx":{"breathing":0.2,"drift":0.25,"saturation":1.15,"morphRate":0.7,"trail":0.75,"zoomSpeed":0,"rotSpeed":0,"hueSpeed":0}}]}

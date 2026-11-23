@@ -20,11 +20,11 @@ Every monitor evaluates the same story from the same clock, so all screens stay 
 
 | Story | Length | Phases | Character |
 |---|---|---|---|
-| Classic arc | 20:30 | onset › come-up › peak › plateau › comedown › afterglow | The basic trip shape, slow and balanced. |
-| Organic waves | 6:00 | inhale › hold › exhale › rest | Breathing cycle; calm, good as a default. |
-| Breakthrough | 12:00 | settle › acceleration › tunnel › white-out › void › return | Fast build-up into a tunnel, a white flash, darkness, return. |
-| Form constants | 8:00 | lattice › cobweb › tunnel › spiral | Klüver's four basic hallucination geometries in turn. |
-| Gentle drift | 10:00 | drift › glow | Minimal motion; for working next to it. |
+| Classic arc | 38:00 | baseline › onset › come-up › peak › plateau › comedown › afterglow | The textbook arc: breathing and drift, emerging geometry, tunnels and spirals at the peak, long plateau. |
+| Organic waves | 30:00 | baseline › onset › turbulent come-up › peak › waves › comedown | Flowing and alive: heavy breathing, liquid drift, slow spirals and waves instead of hard geometry. |
+| Breakthrough | 11:42 | stillness › vibration › rush › white-out › hyperspace › return › afterglow | Short and intense: vibration, a rush down a tunnel, white-out, dense crystalline geometry. |
+| Klüver's form constants | 10:00 | lattice › cobweb › tunnel › spiral | The four recurring hallucination geometries, 2.5 minutes each. |
+| Gentle drift | 25:00 | settle › glow › ease | Subtle and calm; good as an everyday background. |
 | Mushroom trip | 14:00 | baseline › come-up › visuals › peak › plateau › comedown | Breathing surfaces, deep colour, organic geometry, slow tunnel. |
 | Acid peak | 11:00 | onset › tracers › crystal lattice › geometry peak › afterglow | Long trails, colour shifting, sharp lattices, 12-fold peak. |
 | Hyperspace | 6:55 | calm › rush › chrysanthemum › hyperspace › return › afterglow | DMT-style: fast rush, spinning 12-fold bloom, dense lattice. |
@@ -33,7 +33,7 @@ Every monitor evaluates the same story from the same clock, so all screens stay 
 | Geometry ladder | 13:00 | level 1 drifting › … › level 6 immersion › descent | Climbs geometry levels 2 → 4 → 6 → 8 → 12-fold, then down. |
 | Flame voyage | 16:00 | veils › mandala bloom › nebula tunnel › bubble worlds › starburst › drifting filaments | Montage like fractal-art videos; switches between flames and classic. |
 
-The trip-style stories were written from the general vocabulary of "trip simulation" videos
+The first five are the original stories of the KDE Plasma version (identical on both). The trip-style stories were written from the general vocabulary of "trip simulation" videos
 (breathing, tracers, form constants, tunnels, breakthrough), not copied from any one video.
 
 ## Stories made from videos
@@ -101,7 +101,8 @@ Settings window or the tray menu opens.
 | symMix | 0 | 0 – 1 | how strongly `sym` is forced |
 | flash | 0 | 0 – 0.7 | white-out |
 | fade | 0 | 0 – 0.8 | towards black |
-| noise | 0 | 0 – 0.35 | film grain and colour fringing |
+| noise | 0 | 0 – 0.8 | film grain (also fringes the trails slightly) |
+| chroma | 0 | 0 – 1 | colour split: red and blue pulled apart around the centre |
 | trail | -1 | 0.3 – 0.95 | trails/tracers (-1 = your Trails setting) |
 | flames | -1 | 0 – 1 | share of flames vs classic fractals (-1 = your Style setting) |
 | zoomSpeed | 0.05 | 0 – 0.4 | zoom in/out speed |

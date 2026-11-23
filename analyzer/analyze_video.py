@@ -666,8 +666,12 @@ def build_story(frames, fps, window, phases, length, name, description):
 # ---------------------------------------------------------------- main
 
 def user_stories_dir():
-    base = os.environ.get('APPDATA') or os.path.expanduser('~')
-    return os.path.join(base, 'FractalDream', 'stories')
+    if os.name == 'nt':
+        base = os.environ.get('APPDATA') or os.path.expanduser('~')
+        return os.path.join(base, 'FractalDream', 'stories')
+    # Linux / KDE Plasma wallpaper
+    base = os.environ.get('XDG_DATA_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'share')
+    return os.path.join(base, 'fractaldream', 'stories')
 
 
 def slug(s):
@@ -766,7 +770,7 @@ def main(argv=None):
     ap.add_argument('--fps', type=float, default=2.0, help='analysis frames per second (default 2)')
     ap.add_argument('--window', type=float, default=5.0, help='analysis window in seconds (default 5)')
     ap.add_argument('--phases', type=int, default=0, help='number of phases (default: about one per 45 s)')
-    ap.add_argument('--out', help='output file (default: %%APPDATA%%\\FractalDream\\stories\\<name>.json)')
+    ap.add_argument('--out', help='output file (default: the user stories folder, <name>.json)')
     ap.add_argument('--progress', help='progress file for the host app')
     ap.add_argument('--download', action='store_true', help='for links: download to a temp file instead of streaming')
     ap.add_argument('--info', metavar='URL', help='print title, duration and download size as JSON')

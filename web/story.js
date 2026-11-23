@@ -17,6 +17,7 @@ const Story = (() => {
     flash: 0.0,
     fade: 0.0,        // 1 = black
     noise: 0.0,       // film grain
+    chroma: 0.0,      // RGB split of the new frame around the field centre
     trail: -1,        // -1 = use the setting
     flames: -1,       // share of genomes drawn as fractal flames (-1 = use the setting)
     zoomSpeed: 0.05,  // rate keys: integrated over time

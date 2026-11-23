@@ -454,6 +454,7 @@ function frame(nowMs) {
   gl.uniform4f(progTrail.u.uViewRect, vr[0], 1 - vr[1] - vr[3], vr[2], vr[3]);
   gl.uniform1f(progTrail.u.uTrail, targets.fresh ? 0 : Math.min(0.97, trail));
   gl.uniform1f(progTrail.u.uChroma, 0.5 + fx.noise);
+  gl.uniform1f(progTrail.u.uSplit, Math.max(0, fx.chroma || 0));
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   targets.fresh = false;
 
@@ -571,7 +572,7 @@ function updateDebug() {
     `engine ${state.engine}${state.wFlame > 0 && state.wFlame < 1 ? ' (crossfade ' + n(state.wFlame) + ')' : ''} · genome ${state.idx} · morph ${n(state.morph)}` +
       (state.points ? ` · ${n(state.points / 1e6)} M points` : ''),
     `story ${state.story}${fx.phase ? ` · phase "${fx.phase}" · t ${n(fx.storyT % (state.storyLen || 1), 0)} / ${n(state.storyLen, 0)} s` : ''}`,
-    ['intensity', 'saturation', 'breathing', 'drift', 'tunnel', 'spiral', 'lattice', 'flash', 'fade', 'noise'].map((k) => `${k} ${n(fx[k])}`).join('  '),
+    ['intensity', 'saturation', 'breathing', 'drift', 'tunnel', 'spiral', 'lattice', 'flash', 'fade', 'noise', 'chroma'].map((k) => `${k} ${n(fx[k])}`).join('  '),
     `sym ${fx.sym}/${n(fx.symMix)}  trail ${n(fx.trail >= 0 ? fx.trail : settings.trail)}  flames ${fx.flames >= 0 ? n(fx.flames) : 'setting'}  ` +
       `zoom ${n(fx.zoomSpeed, 3)}  rot ${n(fx.rotSpeed, 3)}  hue ${n(fx.hueSpeed, 3)}  morphRate ${n(fx.morphRate)}`,
     h ? `app CPU ${n(h.cpu, 1)} % · app GPU 3D ${n(h.gpu, 1)} % (system ${n(h.gpuTotal, 1)} %) · VRAM ${h.vramMB} MB · RAM ${h.ramMB} MB · ${h.processes} processes`
