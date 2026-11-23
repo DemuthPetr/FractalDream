@@ -3,6 +3,25 @@
 
 const SHADERS = {};
 
+// Shared colour finishing (synced with Plasma): hue-preserving exposure instead of a per-channel
+// tone map (which bleached bright peaks to pastel white), then vibrance when a story asks for
+// saturation > 1. Saturation <= 1 behaves as before.
+const COLOR_GLSL = `
+vec3 expose(vec3 x) {
+  float m = max(max(x.r, x.g), x.b);
+  vec3 c = x * ((1.0 - exp(-m)) / max(m, 1e-4));
+  return mix(c, vec3(1.0 - exp(-m)), smoothstep(4.0, 12.0, m) * 0.6);   // only extreme cores go white
+}
+vec3 finishColor(vec3 col, float sat) {
+  col = expose(col);
+  col = pow(col, vec3(0.85));
+  col = max(col - 0.03, 0.0) / 0.97;                                     // small black point
+  float luma = dot(col, vec3(0.299, 0.587, 0.114));
+  float chroma = max(max(col.r, col.g), col.b) - min(min(col.r, col.g), col.b);
+  float vib = 1.0 + max(sat - 1.0, 0.0) * 1.5 * (1.0 - smoothstep(0.05, 0.45, chroma));
+  return clamp(mix(vec3(luma), col, sat * vib), 0.0, 1.0);
+}`;
+
 SHADERS.vert = `#version 300 es
 in vec2 aPos;
 out vec2 vUv;
@@ -51,6 +70,7 @@ vec2 kaleido(vec2 p, float n) {
 }
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+${COLOR_GLSL}
 
 void main() {
   vec2 uv = uViewRect.xy + vUv * uViewRect.zw;            // position in the whole field
@@ -135,10 +155,7 @@ void main() {
     vec3 bc = fill * (0.25 + 0.55 * exp(-btrap * 2.0)) + palette(depth + 0.5, g3) * edge * 2.2;
     col = mix(col, bc, bmix);
   }
-  col = col / (1.0 + col * 0.6);                          // soft tone-map
-  col *= uFxA.x * uBright;
-  float lum = dot(col, vec3(0.299, 0.587, 0.114));
-  col = max(mix(vec3(lum), col, uFxA.y), 0.0);
+  col = finishColor(col * uFxA.x * uBright, uFxA.y);      // intensity -> exposure -> saturation/vibrance
   col += (hash(vUv * 1000.0 + fract(uTime)) - 0.5) * uFxD.y * 0.25;
   col += vec3(uFxC.w);
   col *= 1.0 - uFxD.x;
@@ -185,7 +202,10 @@ void main() {
   vec3 o = vec3(texture(uPrev, zoomed(vUv, k - ch)).r,
                 texture(uPrev, zoomed(vUv, k)).g,
                 texture(uPrev, zoomed(vUv, k + ch)).b) * 0.985;
-  fragColor = vec4(mix(n, max(o, n * 0.5), uTrail), 1.0);
+  // keep a whole colour, chosen by luma (a per-channel max mixed R and B from different frames -> grey)
+  vec3 h = n * 0.5;
+  vec3 kept = mix(h, o, smoothstep(-0.02, 0.02, dot(o - h, vec3(0.299, 0.587, 0.114))));
+  fragColor = vec4(mix(n, kept, uTrail), 1.0);
 }`;
 
 // ---------- fractal flames ----------
@@ -331,6 +351,7 @@ uniform vec4 uViewRect;
 uniform float uAspect, uTime, uBright;
 uniform vec4 uFxA, uFxC, uFxD;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+${COLOR_GLSL}
 void main() {
   vec4 a = texture(uAcc, vUv);
   vec3 col = vec3(0.0);
@@ -340,10 +361,7 @@ void main() {
     float vg = pow(v, 0.55);
     col = a.rgb / a.a * vg * 1.7 + vec3(pow(vg, 5.0) * 0.5);
   }
-  col = col / (1.0 + col * 0.35);
-  col *= uFxA.x * uBright;
-  float lum = dot(col, vec3(0.299, 0.587, 0.114));
-  col = max(mix(vec3(lum), col, uFxA.y), 0.0);
+  col = finishColor(col * uFxA.x * uBright, uFxA.y);
   col += (hash(vUv * 1000.0 + fract(uTime)) - 0.5) * uFxD.y * 0.25;
   col += vec3(uFxC.w);
   col *= 1.0 - uFxD.x;
