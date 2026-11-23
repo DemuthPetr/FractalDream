@@ -377,3 +377,128 @@ in vec2 vUv;
 out vec4 fragColor;
 uniform sampler2D uTex;
 void main() { fragColor = vec4(texture(uTex, vUv).rgb, 1.0); }`;
+
+// 'lace' style: the Plasma renderer's escape-orbit shader (dense, lace-like filaments that fill the
+// screen), same uniforms as `fractal` so the frame code only swaps the program and the genome function.
+// Genome (see laceGenome in fractal.js):
+//   g0 = [c.x, c.y, rotation, scale]   g1 = [w_kali, w_julia, w_sin, w_swirl]
+//   g2 = [sym, sinFreq, trapRadius, zoom]   g3 = [palette phase rgb, palette freq]   g4 = [w_bubbles, invR, -, -]
+// uFxC.x (zoomPhase) is passed modulo 2 for this style: the tunnel scroll repeats with period 2.
+SHADERS.lace = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform vec4 uViewRect;
+uniform float uAspect;
+uniform float uTime;
+uniform float uMorph;
+uniform vec4 uGA[5];
+uniform vec4 uGB[5];
+uniform vec4 uFxA, uFxB, uFxC, uFxD;
+uniform float uBright;
+
+const float TAU = 6.28318530718;
+${COLOR_GLSL}
+vec2 rot2(vec2 v, float a) { float s = sin(a), c = cos(a); return vec2(c * v.x - s * v.y, s * v.x + c * v.y); }
+// mirrored repetition with period 2: continuous, so seams never show
+float tri(float x) { return abs(fract(x * 0.5) - 0.5) * 2.0; }
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+vec3 pal(float t, vec3 phase) { return 0.5 + 0.5 * cos(TAU * (t + phase)); }
+
+void main() {
+  float time = uTime;
+  vec4 g0 = mix(uGA[0], uGB[0], uMorph);
+  vec4 g1 = mix(uGA[1], uGB[1], uMorph);
+  vec4 g2 = mix(uGA[2], uGB[2], uMorph);
+  vec4 g3 = mix(uGA[3], uGB[3], uMorph);
+  vec4 g4 = mix(uGA[4], uGB[4], uMorph);
+
+  // slow continuous drift so a genome is never static
+  vec2 c = g0.xy + 0.06 * vec2(sin(time * 0.071), cos(time * 0.053));
+  float rotA = g0.z + 0.15 * sin(time * 0.037);
+  float scale = g0.w;
+  vec4 w = max(g1, vec4(0.0));
+  float wsum = max(w.x + w.y + w.z + w.w, 1e-3);
+  w /= wsum;
+  float wb = max(g4.x, 0.0) / (wsum + max(g4.x, 0.0));
+  float bmix = smoothstep(0.2, 0.5, wb);
+  float invR = g4.y;
+  float symG = g2.x, symF = uFxD.z > 0.5 ? uFxD.z : g2.x;
+  float sym = max(mix(symG, symF, uFxB.w), 1.0);
+  float freq = g2.y, trapR = g2.z;
+  float zoom = g2.w * (1.0 + 0.15 * sin(time * 0.029));
+
+  vec2 uv = uViewRect.xy + vUv * uViewRect.zw;       // whole field, GL y-up
+  vec2 p = (vec2(uv.x, 1.0 - uv.y) - 0.5) * vec2(uAspect, 1.0);   // Plasma orientation (y down)
+  p = rot2(p, time * 0.011 + uFxC.y);
+  float r0 = length(p);
+  p *= 1.0 + uFxA.z * 0.09 * sin(time * 1.1 - r0 * 1.5);                       // breathing
+  p += uFxA.w * 0.22 * vec2(sin(p.y * 2.3 + time * 0.6), sin(p.x * 2.1 - time * 0.5));   // drift
+  float pr = max(length(p), 1e-4);
+  p = rot2(p, uFxB.y * 1.6 * log(pr));                                         // spiral
+  float pa = atan(p.y, p.x);                                                   // tunnel (log-polar)
+  vec2 tun = vec2(tri(log(pr) * 1.2 - uFxC.x) - 0.5, tri(pa / 3.14159265 * 3.0) - 0.5) * 1.6;
+  p = mix(p, tun, uFxB.x);
+  vec2 lat = (vec2(tri(p.x * 1.6), tri(p.y * 1.6)) - 0.5) * 1.4;              // lattice
+  p = mix(p, lat, uFxB.z);
+  p *= zoom;
+  float r = length(p), seg = TAU / sym, ang = atan(p.y, p.x);                  // kaleidoscope
+  ang = abs(mod(ang + 0.5 * seg, seg) - 0.5 * seg);
+  p = r * vec2(cos(ang), sin(ang));
+
+  // bubbles: their own short orbit (fold + inversion, no rotation, no +c) so the gasket stays crisp
+  float px = length(fwidth(p)) + 1e-6;
+  vec2 zb = p;
+  float bs = 1.0, btrap = 1e9;
+  if (bmix > 0.0) {
+    for (int i = 0; i < 14; ++i) {
+      zb = -1.0 + 2.0 * fract(0.5 * zb + 0.5);
+      float rb = max(dot(zb, zb), 0.03), kb = invR / rb;
+      btrap = min(btrap, rb);
+      zb *= kb;
+      bs *= kb;
+    }
+  }
+
+  vec2 z = p;
+  vec3 acc = vec3(0.0);
+  float wsumGlow = 0.0;
+  for (int i = 0; i < 40; ++i) {
+    float fi = float(i);
+    z = rot2(z, rotA + 0.05 * sin(time * 0.13 + fi * 0.3));
+    float d2 = max(dot(z, z), 1e-3);
+    vec2 vKali = abs(z) / d2 + c;
+    vec2 vJul = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+    vec2 vSin = 1.3 * sin(z * freq) + 0.5 * c;
+    vec2 vSw = vec2(z.x * sin(d2) - z.y * cos(d2), z.x * cos(d2) + z.y * sin(d2)) + c;
+    z = (w.x * vKali + w.y * vJul + w.z * vSin + w.w * vSw) * scale;
+    z *= min(1.0, 8.0 / max(length(z), 1e-4));                                 // soft bound
+    float d = min(abs(length(z) - trapR), min(abs(z.x), abs(z.y)) * 1.5);      // ring + cross traps
+    float fade = exp(-fi * 0.05);
+    acc += exp(-d * 14.0) * fade * pal(fi * g3.w + 0.15 * length(z) + time * 0.01 + uFxC.z, g3.xyz);
+    wsumGlow += fade;
+  }
+  acc /= wsumGlow;
+  vec3 col = expose(acc * uBright * uFxA.x * 7.5);
+  if (bmix > 0.0) {
+    float de = 0.25 * abs(zb.y) / bs;
+    float edge = exp(-de / px * 0.6);
+    float depth = log(bs) * 0.12;
+    vec3 fill = pal(depth + 0.15 * log(btrap + 1e-3) + uFxC.z + time * 0.01, g3.xyz);
+    vec3 bc = fill * (0.25 + 0.55 * exp(-btrap * 2.0)) + pal(depth + 0.5, g3.xyz) * edge * 2.2;
+    col = mix(col, expose(bc * uBright * uFxA.x * 1.5), bmix);
+  }
+  col = pow(col, vec3(0.85));
+  col = max(col - 0.03, 0.0) / 0.97;
+  float luma = dot(col, vec3(0.299, 0.587, 0.114));
+  float chroma = max(max(col.r, col.g), col.b) - min(min(col.r, col.g), col.b);
+  float vib = 1.0 + max(uFxA.y - 1.0, 0.0) * 1.5 * (1.0 - smoothstep(0.05, 0.45, chroma));
+  col = clamp(mix(vec3(luma), col, uFxA.y * vib), 0.0, 1.0);
+  col += uFxD.y * 0.18 * (hash(vUv * 913.0 + fract(time * 7.13)) - 0.5);       // visual snow
+  col = mix(col, vec3(1.0, 0.97, 0.92), clamp(uFxC.w, 0.0, 1.0));             // white-out
+  col *= 1.0 - clamp(uFxD.x, 0.0, 1.0);                                        // darkness
+  vec2 q = uv - 0.5;
+  col *= 1.0 - uFxD.w * 1.2 * dot(q, q);                                       // vignette (0.5 = Plasma's)
+  fragColor = vec4(col, 1.0);
+}`;

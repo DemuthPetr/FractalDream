@@ -18,6 +18,7 @@ const DEFAULT_SETTINGS = {
   vignette: 0.5,
   debug: false,          // diagnostics overlay on every screen (host setting)
   engine: 'both',        // classic (escape-time) | flames | both
+  style: 'bold',         // look of the classic engine: bold (big graphic shapes) | lace (the Plasma renderer's dense filaments)
   flameShare: 0.5,       // in 'both': fraction of genomes that are flames (a story's `flames` overrides)
 };
 
@@ -87,6 +88,34 @@ function genome(i) {
   if (genomeCache.size > 64) genomeCache.clear();
   genomeCache.set(key, g);
   return g;
+}
+
+// 'lace' style: the Plasma renderer's genome generator, unchanged (same draws in the same order), so
+// at the same clock and settings it shows the same fractal as the Plasma wallpaper did.
+const LACE_SYMS = [1, 2, 3, 4, 5, 6, 8];
+function laceGenome(i) {
+  const salt = settings.mode === 'independent' ? (instance.screen + 1) * 0x9E3779B1 : 0;
+  const key = 'lace:' + i + ':' + salt;
+  if (genomeCache.has(key)) return genomeCache.get(key);
+  const R = mulberry32((Math.imul(i, 2654435761) ^ salt) >>> 0);
+  const rnd = (a, b) => a + R() * (b - a);
+  const wk = rnd(0.4, 1.0);
+  const wj = R() < 0.5 ? rnd(0.0, 0.6) : 0;
+  const ws = R() < 0.5 ? rnd(0.0, 0.7) : 0;
+  const ww = R() < 0.4 ? rnd(0.0, 0.5) : 0;
+  const g = [
+    rnd(-1.3, -0.35), rnd(-1.3, -0.35), rnd(-0.6, 0.6), rnd(0.85, 1.12),
+    wk, wj, ws, ww,
+    LACE_SYMS[Math.floor(R() * LACE_SYMS.length)], rnd(1.0, 3.5), rnd(0.2, 1.2), rnd(1.2, 3.5),
+    R(), R(), R(), rnd(0.02, 0.12),
+  ];
+  // bubbles, drawn last: dominant in ~18 % of genomes, a faint flavour in some
+  const wb = R() < 0.18 ? rnd(2.0, 3.5) : (R() < 0.5 ? 0 : rnd(0.0, 0.25));
+  g.push(wb, rnd(0.9, 1.4), 0, 0);
+  const out = new Float32Array(g);
+  if (genomeCache.size > 64) genomeCache.clear();
+  genomeCache.set(key, out);
+  return out;
 }
 
 // Flames: own genome stream (same index, different seed), and a per-index engine choice.
@@ -205,7 +234,7 @@ function program(fsrc, vsrc, attrib, feedback) {
   return { p, u };
 }
 
-let progFractal, progTrail, progCopy, progFlame, progZero, progTone;
+let progFractal, progLace, progTrail, progCopy, progFlame, progZero, progTone;
 const targets = { w: 0, h: 0, fractal: null, flame: null, acc: null, fb: [null, null], cur: 0, fresh: true };
 const flameState = { n: 0, bufs: [], vaos: [], tf: null, cur: 0, frame: 0, active: false };
 
@@ -244,6 +273,7 @@ function resize() {
 
 function init() {
   progFractal = program(SHADERS.fractal);
+  progLace = program(SHADERS.lace);
   progTrail = program(SHADERS.trail);
   progCopy = program(SHADERS.copy);
   if (flamesOk) {
@@ -279,6 +309,9 @@ function ensureFlamePoints(localPixels) {
     gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
     flameState.bufs.push(b); flameState.vaos.push(vao);
   }
+  // Leave no state buffer bound to ARRAY_BUFFER: when the transform feedback writes into it, Chromium
+  // rejects the draw ("transform feedback buffer ... also bound to a non-transform-feedback target").
+  gl.bindBuffer(gl.ARRAY_BUFFER, null);
   gl.bindVertexArray(null);
   flameState.n = n;
 }
@@ -403,7 +436,9 @@ function frame(nowMs) {
   const idx = Math.floor(s / cycle);
   const f = s - idx * cycle;
   const m = smoothstep(hold, cycle, f);
-  const gA = genome(idx + skip), gB = genome(idx + skip + 1);
+  const lace = settings.style === 'lace';
+  const gen = lace ? laceGenome : genome;
+  const gA = gen(idx + skip), gB = gen(idx + skip + 1);
   const { vr, aspect } = fieldGeometry();
   const trail = fx.trail >= 0 ? fx.trail : settings.trail;
   const t = (s % 86400);
@@ -423,8 +458,9 @@ function frame(nowMs) {
   // 1b) fractal -> targets.fractal
   gl.viewport(0, 0, targets.w, targets.h);
   gl.bindFramebuffer(gl.FRAMEBUFFER, targets.fractal.fbo);
-  gl.useProgram(progFractal.p);
-  const u = progFractal.u;
+  const prog = lace ? progLace : progFractal;
+  gl.useProgram(prog.p);
+  const u = prog.u;
   gl.uniform4f(u.uViewRect, vr[0], 1 - vr[1] - vr[3], vr[2], vr[3]); // GL y-up
   gl.uniform1f(u.uAspect, aspect);
   gl.uniform1f(u.uTime, t);
@@ -433,7 +469,8 @@ function frame(nowMs) {
   gl.uniform4fv(u.uGB, gB);
   gl.uniform4f(u.uFxA, fx.intensity, fx.saturation, fx.breathing, fx.drift);
   gl.uniform4f(u.uFxB, fx.tunnel, fx.spiral, fx.lattice, fx.symMix);
-  gl.uniform4f(u.uFxC, fx.zoomPhase % (Math.PI * 2), fx.rotPhase % (Math.PI * 2), fx.huePhase % 1, fx.flash);
+  // lace scrolls its tunnel with period 2, bold zooms with sin(): each needs its own wrap
+  gl.uniform4f(u.uFxC, fx.zoomPhase % (lace ? 2 : Math.PI * 2), fx.rotPhase % (Math.PI * 2), fx.huePhase % 1, fx.flash);
   gl.uniform4f(u.uFxD, fx.fade, fx.noise, fx.sym, settings.vignette);
   gl.uniform1f(u.uBright, settings.brightness);
   if (wFlame < 0.999) { const tq = gpuBegin('classic'); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gpuEnd(tq); }
@@ -496,8 +533,8 @@ function loop(ts) {
 
 // Once a second while diagnostics are on: this screen's numbers to the host (Settings → Diagnostics).
 function sendStats() {
-  if (!diagActive() || !(window.chrome && window.chrome.webview)) return;
-  window.chrome.webview.postMessage({
+  if (!diagActive() || !HostBridge.present) return;
+  HostBridge.post({
     type: 'stats', screen: instance.screen, fps: +fpsShown.toFixed(1), cap: settings.fps,
     cpuMs: +diag.cpuMs.toFixed(2), gpu: { flame: +diag.gpu.flame.toFixed(2), classic: +diag.gpu.classic.toFixed(2), post: +diag.gpu.post.toFixed(2) },
     w: targets.w, h: targets.h, engine: state.engine, points: state.points, genome: state.idx,
@@ -513,10 +550,14 @@ function setPaused(p) {
 }
 
 // ---------- stories ----------
+// Hosts that can't serve stories over the page's origin (the Plasma plugin loads web/ from file://, where
+// fetch() is blocked) hand them over as {type:'storyData', id, story}; those win over fetching.
+const inlineStories = new Map();
 async function loadStory(id) {
   if (id === storyId) return;
   storyId = id;
   if (!id) { story = null; return; }
+  if (inlineStories.has(id)) { story = Story.compile(inlineStories.get(id)); return; }
   const [kind, name] = id.split(':');
   const url = (kind === 'user' ? 'userstories/' : 'stories/') + encodeURIComponent(name) + '.json';
   try {
@@ -525,6 +566,7 @@ async function loadStory(id) {
     const data = await res.json();
     if (storyId === id) story = Story.compile(data);
   } catch (e) {
+    if (storyId === id && inlineStories.has(id)) return;   // arrived from the host meanwhile
     console.warn('fractaldream: could not load story', id, e);
     if (storyId === id) story = null;
   }
@@ -535,20 +577,26 @@ function applySettings(next) {
   settings = Object.assign({}, settings, next);
   if (settings.renderScale !== oldScale) targets.w = 0;
   if (settings.mode !== oldMode) { genomeCache.clear(); flameCache.clear(); }
+  if (settings.style !== 'lace' && settings.style !== 'bold') settings.style = 'bold';
   loadStory(settings.story);
   updateDebug();
 }
 
-// Host (WebView2) messages: {type:'settings', settings:{...}} | {type:'pause', value:bool} | {type:'skip'}
-if (window.chrome && window.chrome.webview) {
-  window.chrome.webview.addEventListener('message', (e) => {
-    const msg = e.data || {};
+// Host messages (bridge.js: WebView2 on Windows, Qt WebChannel on Linux/Plasma):
+// {type:'settings', settings:{...}} | {type:'pause', value:bool} | {type:'skip'} | {type:'hostStats', stats}
+// | {type:'storyData', id, story}
+if (HostBridge.present) {
+  HostBridge.listen((msg) => {
     if (msg.type === 'settings') applySettings(msg.settings || {});
     else if (msg.type === 'pause') setPaused(!!msg.value);
     else if (msg.type === 'skip') skip++;
     else if (msg.type === 'hostStats') { diag.host = msg.stats; updateDebug(); }
+    else if (msg.type === 'storyData' && msg.id && msg.story) {
+      inlineStories.set(msg.id, msg.story);
+      if (storyId === msg.id) story = Story.compile(msg.story);
+    }
   });
-  window.chrome.webview.postMessage({ type: 'ready' });
+  HostBridge.post({ type: 'ready' });
 }
 // Settings preview (settings.html embeds this page in an iframe).
 window.addEventListener('message', (e) => {
@@ -568,19 +616,21 @@ function updateDebug() {
   const h = diag.host;
   const lines = [
     `${paused ? 'PAUSED' : n(fpsShown, 1) + ' fps'} (cap ${settings.fps}) · frame ${n(diag.frameMs, 1)} ms · JS ${n(diag.cpuMs)} ms · ${gpu}`,
-    `render ${targets.w}×${targets.h} (${Math.round(settings.renderScale * 100)} %)${halfFloat ? ' f16' : ''} · ${settings.mode} · screen ${instance.screen}`,
+    `render ${targets.w}×${targets.h} (${Math.round(settings.renderScale * 100)} %)${halfFloat ? ' f16' : ''} · ${settings.mode} · ${settings.style} · screen ${instance.screen}`,
     `engine ${state.engine}${state.wFlame > 0 && state.wFlame < 1 ? ' (crossfade ' + n(state.wFlame) + ')' : ''} · genome ${state.idx} · morph ${n(state.morph)}` +
       (state.points ? ` · ${n(state.points / 1e6)} M points` : ''),
     `story ${state.story}${fx.phase ? ` · phase "${fx.phase}" · t ${n(fx.storyT % (state.storyLen || 1), 0)} / ${n(state.storyLen, 0)} s` : ''}`,
     ['intensity', 'saturation', 'breathing', 'drift', 'tunnel', 'spiral', 'lattice', 'flash', 'fade', 'noise', 'chroma'].map((k) => `${k} ${n(fx[k])}`).join('  '),
     `sym ${fx.sym}/${n(fx.symMix)}  trail ${n(fx.trail >= 0 ? fx.trail : settings.trail)}  flames ${fx.flames >= 0 ? n(fx.flames) : 'setting'}  ` +
       `zoom ${n(fx.zoomSpeed, 3)}  rot ${n(fx.rotSpeed, 3)}  hue ${n(fx.hueSpeed, 3)}  morphRate ${n(fx.morphRate)}`,
-    h ? `app CPU ${n(h.cpu, 1)} % · app GPU 3D ${n(h.gpu, 1)} % (system ${n(h.gpuTotal, 1)} %) · VRAM ${h.vramMB} MB · RAM ${h.ramMB} MB · ${h.processes} processes`
-      : (window.chrome && window.chrome.webview ? 'host stats: waiting…' : 'host stats: only in the app'),
+    h ? `app CPU ${n(h.cpu, 1)} % · ` + (h.gpu != null ? `app GPU 3D ${n(h.gpu, 1)} % (system ${n(h.gpuTotal, 1)} %) · VRAM ${h.vramMB} MB · ` : 'GPU n/a · ') +
+        `RAM ${h.ramMB} MB · ${h.processes} processes`
+      : (HostBridge.present ? 'host stats: waiting…' : 'host stats: only in the app'),
     `${glInfo.renderer || ''}`,
   ];
   dbg.textContent = lines.join('\n');
-}window.addEventListener('keydown', (e) => {
+}
+window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') { skip++; e.preventDefault(); }
   if (e.code === 'KeyD') { overlayLocal = !(overlayLocal != null ? overlayLocal : diagActive()); updateDebug(); }
 });
