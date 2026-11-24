@@ -30,6 +30,7 @@ public:
     VideoImport *import() const { return m_import; }
     VideoServer *video() const { return m_video; }
     void setVideo(const QString &source);   // "" | "file:<path>" | "url:<link>", remembered in videoRecent
+    void clearVideoHistory();               // forgets videoRecent; the playing video stays
     QString iconPath() const;
     QJsonObject diagnostics() const;
 

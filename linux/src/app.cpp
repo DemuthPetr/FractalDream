@@ -270,6 +270,8 @@ int App::videoHeight() const
     return 2160;
 }
 
+void App::clearVideoHistory() { applySettings({{"videoRecent", QJsonArray()}}); }
+
 void App::setVideo(const QString &source)
 {
     QJsonArray recent;
@@ -458,6 +460,8 @@ void App::buildMenu()
         return x >= 1 ? QStringLiteral("Video only") : pct(x);
     })->setEnabled(!curVideo.isEmpty());
     videoMenu->addAction("Add a file or a link…", this, &App::showSettings);
+    videoMenu->addAction(QIcon::fromTheme("edit-clear-history"), "Clear the history", this, &App::clearVideoHistory)
+        ->setEnabled(videos.size() > (curVideo.isEmpty() ? 1 : 2));
 
     // ---- flight ----
     QMenu *flight = m->addMenu("Flight");

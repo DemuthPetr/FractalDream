@@ -131,6 +131,11 @@ SettingsWindow::SettingsWindow(App *app) : m_app(app), m_previewBridge(new HostB
     m_videoPick->setMinimumContentsLength(24);
     connect(m_videoPick, &QComboBox::activated, this, [this] {
         const QString id = m_videoPick->currentData().toString();
+        if (id == "?clear") {
+            m_app->clearVideoHistory();
+            pushState();
+            return;
+        }
         if (id == "?file") {
             const QString file = QFileDialog::getOpenFileName(this, "Choose a video", QDir::homePath(),
                 "Videos (*.mp4 *.webm *.mkv *.mov *.m4v *.ogv);;All files (*)");
@@ -479,6 +484,8 @@ void SettingsWindow::render()
     for (const QString &id : ids)
         m_videoPick->addItem(QIcon::fromTheme(id.startsWith("url:") ? "internet-services" : "video-x-generic"), videoLabel(id), id);
     m_videoPick->addItem(QIcon::fromTheme("document-open"), "Choose a video file…", QStringLiteral("?file"));
+    if (ids.size() > (video.isEmpty() ? 0 : 1))
+        m_videoPick->addItem(QIcon::fromTheme("edit-clear-history"), "Clear the history", QStringLiteral("?clear"));
     m_videoPick->setCurrentIndex(qMax(0, m_videoPick->findData(video)));
     const QJsonObject vs = state.value("video").toObject();
     m_videoStatus->setText(video.isEmpty() ? QString() : vs.value("status").toString().toHtmlEscaped());
