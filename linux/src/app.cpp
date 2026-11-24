@@ -3,6 +3,7 @@
 #include "plasma.h"
 #include "settingswindow.h"
 #include "videoimport.h"
+#include "videoserver.h"
 #include "wallpaperwindow.h"
 
 #include <QAction>
@@ -13,6 +14,7 @@
 #include <QUrl>
 #include <functional>
 #include <QDateTime>
+#include <QDebug>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QMenu>
@@ -24,7 +26,8 @@
 
 static qint64 nowSec() { return QDateTime::currentSecsSinceEpoch(); }
 
-App::App(bool showSettings) : m_settings(AppSettings::load()), m_menu(new QMenu), m_import(new VideoImport(this))
+App::App(bool showSettings) : m_settings(AppSettings::load()), m_menu(new QMenu), m_import(new VideoImport(this)),
+      m_video(new VideoServer(this))
 {
     m_tray.setIcon(QIcon::fromTheme("fractaldream", QIcon(iconPath())));
     m_tray.setToolTip("Fractal Dream");
@@ -64,13 +67,20 @@ App::App(bool showSettings) : m_settings(AppSettings::load()), m_menu(new QMenu)
         connect(s, &QScreen::geometryChanged, this, screensChanged);
     });
     connect(m_import, &VideoImport::status, this, &App::onImportStatus);
+    connect(m_video, &VideoServer::changed, this, [this] {
+        qInfo().noquote() << "video:" << m_video->status() << m_video->url();
+        sendToPages();
+        if (m_settingsWindow)
+            m_settingsWindow->pushState();
+    });
+    m_video->setSource(m_settings.values.value("video").toString(), videoHeight());
 
     // On KDE Plasma with the plugin installed, the plugin is the wallpaper (under Plasma's icons and widgets).
     // FRACTALDREAM_PLASMA=0 forces own windows (testing the layer-shell path on KDE).
     m_plasmaMode = qEnvironmentVariable("FRACTALDREAM_PLASMA") != "0" && Plasma::session() && Plasma::pluginInstalled()
         && Plasma::pluginActive();
     if (m_plasmaMode) {
-        Plasma::pushSettings(m_settings.values);
+        Plasma::pushSettings(pageSettings());
         Plasma::setPaused(false);   // a fresh start is never paused
         m_plasmaTimer.start();
     }
@@ -85,6 +95,11 @@ App::~App()
 {
     if (m_plasmaMode && m_userPaused)
         Plasma::setPaused(false);   // don't leave the Plasma wallpaper frozen after quitting
+    if (m_plasmaMode && !m_video->url().isEmpty()) {
+        QJsonObject s = m_settings.values;   // the video is served by this process: stop it in the plugin
+        s.insert("videoSrc", "");
+        Plasma::pushSettings(s);
+    }
     m_import->kill();
     qDeleteAll(m_windows);
     delete m_settingsWindow;
@@ -120,7 +135,7 @@ void App::rebuild()
         field = field.united(s->geometry());
     for (int i = 0; i < screens.size(); ++i) {
         auto *w = new WallpaperWindow(screens[i], field, i);
-        if (!w->start(m_settings.values)) {
+        if (!w->start(pageSettings())) {
             delete w;
             m_unsupported = "Could not place the wallpaper behind the desktop (" + Desktop::backendName() + ").";
             continue;
@@ -200,8 +215,9 @@ QJsonObject App::state() const
     for (const StoryInfo &s : Stories::list())
         stories.append(QJsonObject{{"id", s.id}, {"name", s.name}, {"description", s.description}});
     return {
-        {"settings", m_settings.values},
+        {"settings", pageSettings()},
         {"stories", stories},
+        {"video", QJsonObject{{"status", m_video->status()}, {"error", m_video->error()}}},
         {"startWithWindows", AppSettings::startOnLogin()},
         {"userStoriesDir", Paths::userStoriesDir()},
         {"screens", int(QGuiApplication::screens().size())},
@@ -220,11 +236,49 @@ void App::applySettings(const QJsonObject &incoming)
         restart(m_settingsWindow != nullptr);
         return;
     }
-    if (m_plasmaMode)
-        Plasma::pushSettings(m_settings.values);
-    for (WallpaperWindow *w : m_windows)
-        w->sendSettings(m_settings.values);
+    m_video->setSource(m_settings.values.value("video").toString(), videoHeight());
+    sendToPages();
     updatePause();
+}
+
+QJsonObject App::pageSettings() const
+{
+    QJsonObject s = m_settings.values;
+    s.insert("videoSrc", m_video->url());
+    return s;
+}
+
+void App::sendToPages()
+{
+    const QJsonObject s = pageSettings();
+    if (m_plasmaMode)
+        Plasma::pushSettings(s);
+    for (WallpaperWindow *w : m_windows)
+        w->sendSettings(s);
+}
+
+// Stream quality for links: the frames go through the trail pass at render scale, so more is wasted.
+int App::videoHeight() const
+{
+    int tallest = 0;
+    for (QScreen *s : QGuiApplication::screens())
+        tallest = qMax(tallest, qRound(s->geometry().height() * s->devicePixelRatio()));
+    const int need = qRound(tallest * qBound(0.25, m_settings.values.value("renderScale").toDouble(), 1.0));
+    for (int h : {360, 480, 720, 1080, 1440})
+        if (h >= need)
+            return h;
+    return 2160;
+}
+
+void App::setVideo(const QString &source)
+{
+    QJsonArray recent;
+    if (!source.isEmpty())
+        recent.append(source);
+    for (const QJsonValue &r : m_settings.values.value("videoRecent").toArray())
+        if (r.toString() != source && recent.size() < 10)
+            recent.append(r);
+    applySettings({{"video", source}, {"videoRecent", recent}, {"videoStart", nowSec()}});
 }
 
 void App::restartStory() { applySettings({{"storyStart", nowSec()}}); }
@@ -272,7 +326,7 @@ void App::setPlasmaMode(bool on)
     }
     m_plasmaMode = on;
     if (on) {
-        Plasma::pushSettings(m_settings.values);
+        Plasma::pushSettings(pageSettings());
         Plasma::setPaused(m_userPaused);
         m_plasmaTimer.start();
     } else {
@@ -378,6 +432,32 @@ void App::buildMenu()
         QDir().mkpath(Paths::userStoriesDir());
         QDesktopServices::openUrl(QUrl::fromLocalFile(Paths::userStoriesDir()));
     });
+
+    // ---- video ----
+    QMenu *videoMenu = m->addMenu("Video");
+    const QString curVideo = v.value("video").toString();
+    auto *videoGroup = new QActionGroup(videoMenu);
+    QStringList videos;
+    if (!curVideo.isEmpty())
+        videos << curVideo;
+    for (const QJsonValue &r : v.value("videoRecent").toArray())
+        if (!videos.contains(r.toString()) && !r.toString().isEmpty())
+            videos << r.toString();
+    videos.prepend(QString());
+    for (const QString &id : videos) {
+        const QString label = id.isEmpty() ? QStringLiteral("None (fractals only)")
+                            : id.startsWith("file:") ? QFileInfo(id.mid(5)).fileName() : id.mid(4);
+        QAction *a = videoMenu->addAction(label, this, [this, id] { setVideo(id); });
+        a->setCheckable(true);
+        a->setChecked(id == curVideo);
+        videoGroup->addAction(a);
+    }
+    videoMenu->setTitle(curVideo.isEmpty() ? QStringLiteral("Video  (none)") : QStringLiteral("Video  (playing)"));
+    videoMenu->addSeparator();
+    number(videoMenu, "Video mix", "videoMix", {0.25, 0.5, 0.75, 1}, [pct](double x) {
+        return x >= 1 ? QStringLiteral("Video only") : pct(x);
+    })->setEnabled(!curVideo.isEmpty());
+    videoMenu->addAction("Add a file or a link…", this, &App::showSettings);
 
     // ---- flight ----
     QMenu *flight = m->addMenu("Flight");

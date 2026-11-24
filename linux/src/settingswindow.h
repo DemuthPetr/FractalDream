@@ -53,7 +53,9 @@ private:
     QHash<QString, Slider> m_sliders;
     QHash<QString, QButtonGroup *> m_radios;
 
-    QComboBox *m_story;
+    QComboBox *m_story, *m_videoPick;
+    QLineEdit *m_videoLink;
+    QLabel *m_videoStatus;
     QLabel *m_storyDesc;
     QLineEdit *m_videoSrc, *m_videoName;
     QPushButton *m_videoMake, *m_videoCancel;

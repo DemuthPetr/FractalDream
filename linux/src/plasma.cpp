@@ -62,6 +62,7 @@ static const QList<QPair<QString, QString>> Keys = {
     {"story", "Story"}, {"storyStart", "StoryStart"}, {"storyPace", "StoryPace"}, {"vignette", "Vignette"},
     {"engine", "Engine"}, {"flameShare", "FlameShare"}, {"style", "Style"}, {"debug", "Debug"},
     {"fly", "Fly"}, {"flyPace", "FlyPace"},
+    {"videoSrc", "VideoSrc"}, {"videoMix", "VideoMix"}, {"videoStart", "VideoStart"},
 };
 static const QStringList Modes = {"span", "mirror", "independent"};   // plugin MultiMonitor index
 

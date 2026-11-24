@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QStandardPaths>
 
@@ -67,10 +68,14 @@ QJsonObject AppSettings::defaults()
         {"style", "bold"},
         {"fly", 0.0},
         {"flyPace", 1.0},
+        {"videoMix", 0.5},
+        {"videoStart", 0},
         {"debug", false},
         // host only
         {"pauseWhenCovered", true},
         {"remoteDebugging", false},
+        {"video", ""},            // "" | "file:<path>" | "url:<link>"; the page gets videoSrc from VideoServer
+        {"videoRecent", QJsonArray()},
     };
 }
 

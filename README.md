@@ -55,6 +55,11 @@ Then pick **Fractal Dream** in *Desktop and Wallpaper* (per screen; settings are
 If the tray app also runs, it detects the plugin and drives it instead of drawing on its own. Its
 settings, story list and "Next fractal" then apply to the Plasma wallpaper.
 
+## Video
+Settings → Video (or the tray's Video menu) plays a video inside the wallpaper: a file, or a YouTube link
+streamed with yt-dlp while it plays (nothing is saved). It's silent, loops, and runs in step on every
+screen. Trails, flight and colour run over it, and Video mix blends it with the fractals.
+
 ## Stories from videos
 Python 3, ffmpeg and, for links, yt-dlp (Windows: `winget install Python.Python.3.13 Gyan.FFmpeg
 yt-dlp.yt-dlp`; Linux: from your distribution). See [docs/stories.md](docs/stories.md) for everything

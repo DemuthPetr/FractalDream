@@ -181,10 +181,26 @@ uniform float uAspect;    // whole field width / height
 uniform float uFly;       // layered flight amount (0 = off)
 uniform float uFlyD;      // flight distance in log-scale units (integrated speed + surges)
 uniform vec2 uFlyFoe;     // focus of expansion, field uv (GL y-up)
+uniform sampler2D uVideo;
+uniform float uVideoMix;  // 0 = fractals, 0.5 = screen blend of both, 1 = video
+uniform vec2 uVideoFit;   // field uv -> video uv around the centre (cover fit, y flipped)
+uniform float uVideoGain; // brightness setting
 
-vec3 imageAt(vec2 uv) {
+vec3 fractalAt(vec2 uv) {
   return uMix <= 0.0 ? texture(uNew, uv).rgb : uMix >= 1.0 ? texture(uFlame, uv).rgb
        : mix(texture(uNew, uv).rgb, texture(uFlame, uv).rgb, uMix);
+}
+
+// The image the trail pass works on: fractals, the video in field coordinates (span-safe, mirrored outside),
+// or both screen-blended, so neither darkens the other.
+vec3 imageAt(vec2 uv) {
+  if (uVideoMix <= 0.0) return fractalAt(uv);
+  vec2 f = uViewRect.xy + uv * uViewRect.zw;
+  vec3 v = texture(uVideo, (f - 0.5) * uVideoFit + 0.5).rgb * uVideoGain;
+  if (uVideoMix >= 1.0) return v;
+  vec3 c = fractalAt(uv);
+  vec3 scr = 1.0 - (1.0 - clamp(c, 0.0, 1.0)) * (1.0 - clamp(v, 0.0, 1.0));
+  return uVideoMix < 0.5 ? mix(c, scr, uVideoMix * 2.0) : mix(scr, v, uVideoMix * 2.0 - 1.0);
 }
 
 float hash1(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }

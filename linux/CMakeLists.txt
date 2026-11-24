@@ -8,7 +8,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets DBus WebEngineWidgets WebChannel)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets DBus Network WebEngineWidgets WebChannel)
 find_package(LayerShellQt QUIET)
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
@@ -25,8 +25,9 @@ add_executable(fractaldream
     src/videoimport.cpp
     src/desktop.cpp
     src/plasma.cpp
+    src/videoserver.cpp
 )
-target_link_libraries(fractaldream PRIVATE Qt6::Widgets Qt6::DBus Qt6::WebEngineWidgets Qt6::WebChannel)
+target_link_libraries(fractaldream PRIVATE Qt6::Widgets Qt6::DBus Qt6::Network Qt6::WebEngineWidgets Qt6::WebChannel)
 
 if(LayerShellQt_FOUND)
     target_link_libraries(fractaldream PRIVATE LayerShellQt::Interface)

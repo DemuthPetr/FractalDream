@@ -114,6 +114,7 @@ Settings window or the tray menu opens.
 | flySpeed | 0.25 | -0.6 – 1 | flight speed in log-scale per second: 0.25 doubles sizes every ~2.8 s; negative flies backwards |
 | steer | 0.3 | 0 – 1 | how far the flight's vanishing point wanders (banking) |
 | surge | 0 | 0 – 1 | quick rushes forward and recoils, as in DMT-style videos |
+| video | -1 | 0 – 1 | how much of the playing video shows, if one is set: 0 fractals, 0.5 both, 1 video only (-1 = your Video mix setting) |
 
 The five *speed/rate* keys (including flySpeed) are integrated over time, so changing them speeds motion up or slows it
 down smoothly instead of jumping.

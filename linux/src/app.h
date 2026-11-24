@@ -11,6 +11,7 @@
 class QMenu;
 class SettingsWindow;
 class VideoImport;
+class VideoServer;
 class WallpaperWindow;
 
 // Tray app: owns the per-monitor wallpaper windows, settings and pause logic (like host/App.cs on Windows).
@@ -27,6 +28,8 @@ public:
     void skipFractal();
     void showSettings();
     VideoImport *import() const { return m_import; }
+    VideoServer *video() const { return m_video; }
+    void setVideo(const QString &source);   // "" | "file:<path>" | "url:<link>", remembered in videoRecent
     QString iconPath() const;
     QJsonObject diagnostics() const;
 
@@ -38,6 +41,9 @@ private:
     void onImportStatus(const QJsonObject &st);
     void setPlasmaMode(bool on);
     void restart(bool openSettings);
+    QJsonObject pageSettings() const;   // settings + videoSrc, as the pages get them
+    void sendToPages();
+    int videoHeight() const;
 
     AppSettings m_settings;
     QSystemTrayIcon m_tray;
@@ -45,6 +51,7 @@ private:
     QList<WallpaperWindow *> m_windows;
     QPointer<SettingsWindow> m_settingsWindow;
     VideoImport *m_import;
+    VideoServer *m_video;
     QTimer m_coverTimer, m_rebuildTimer, m_diagTimer, m_plasmaTimer;
     QJsonObject m_lastHostStats;
     bool m_userPaused = false, m_locked = false, m_coverSupported = false;

@@ -22,6 +22,9 @@ const DEFAULT_SETTINGS = {
   fly: 0,                // layered flight when no story sets it (0 = off, 1 = full)
   flyPace: 1.0,          // flight speed multiplier
   flameShare: 0.5,       // in 'both': fraction of genomes that are flames (a story's `flames` overrides)
+  videoSrc: '',          // video to mix in, a URL the host serves (CORS-enabled); '' = none
+  videoMix: 0.5,         // 0 = fractals only, 0.5 = both (screen blend), 1 = video only (a story's `video` overrides)
+  videoStart: 0,         // epoch seconds: video time = (now - videoStart) mod duration, the same on every screen
 };
 
 // Per-instance data supplied by the host via the URL (never synced):
@@ -462,9 +465,13 @@ function frame(nowMs) {
   // Engine per genome: same engine -> interpolate genomes; different -> crossfade the two renders.
   const eA = isFlame(idx + skip, fx), eB = isFlame(idx + skip + 1, fx);
   const wFlame = eA + (eB - eA) * m;
+  const vOn = videoTexture();
+  const vMix = vOn ? Math.min(1, Math.max(0, fx.video >= 0 ? fx.video : settings.videoMix)) : 0;
+  if (vOn && nowSec - videoSyncAt > 1) { videoSyncAt = nowSec; syncVideo(false); }
+  const vOnly = vMix >= 0.999;   // nothing of the fractals shows: skip their passes
 
   // 1a) flames -> targets.flame
-  if (wFlame > 0.001) {
+  if (wFlame > 0.001 && !vOnly) {
     const fA = flameGenome(idx + skip), fB = flameGenome(idx + skip + 1);
     // Morphing from a classic genome: hold the flame genome that is fading in.
     const tq = gpuBegin('flame');
@@ -490,7 +497,7 @@ function frame(nowMs) {
   gl.uniform4f(u.uFxC, fx.zoomPhase % (lace ? 2 : Math.PI * 2), fx.rotPhase % (Math.PI * 2), fx.huePhase % 1, fx.flash);
   gl.uniform4f(u.uFxD, fx.fade, fx.noise, fx.sym, settings.vignette);
   gl.uniform1f(u.uBright, settings.brightness);
-  if (wFlame < 0.999) { const tq = gpuBegin('classic'); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gpuEnd(tq); }
+  if (wFlame < 0.999 && !vOnly) { const tq = gpuBegin('classic'); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gpuEnd(tq); }
   else diag.gpu.classic = 0;
   const tqPost = gpuBegin('post');
 
@@ -514,6 +521,15 @@ function frame(nowMs) {
   gl.uniform1f(progTrail.u.uFlyD, fx.flyAmt > 0 ? fx.flyD % 3600 : 0);
   // field uv is GL y-up in the shaders
   gl.uniform2f(progTrail.u.uFlyFoe, fx.foe ? fx.foe[0] : 0.5, fx.foe ? 1 - fx.foe[1] : 0.5);
+  gl.uniform1f(progTrail.u.uVideoMix, vMix);
+  if (vMix > 0) {
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, video.tex);
+    gl.uniform1i(progTrail.u.uVideo, 3);
+    // cover the whole field: crop the video's longer side; y flipped (video rows top-down, field GL y-up)
+    const va = video.w / Math.max(1, video.h);
+    gl.uniform2f(progTrail.u.uVideoFit, va > aspect ? aspect / va : 1, va > aspect ? -1 : -va / aspect);
+    gl.uniform1f(progTrail.u.uVideoGain, settings.brightness);
+  }
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   targets.fresh = false;
 
@@ -528,8 +544,71 @@ function frame(nowMs) {
   targets.cur = 1 - targets.cur;
 
   state = { idx: idx + skip, morph: m, fx, story: story ? story.name : '(none)', storyLen: story ? story.length : 0,
-            engine: wFlame > 0.5 ? 'flame' : 'classic', wFlame, points: wFlame > 0.001 ? flameState.n : 0 };
+            engine: wFlame > 0.5 ? 'flame' : 'classic', wFlame, vMix, points: wFlame > 0.001 ? flameState.n : 0 };
 }
+
+// ---------- video ----------
+// A <video> element feeds a texture that the trail pass mixes into the image, so trails, chroma, flight and
+// the screen blend all apply to it. Every screen plays its own element and keeps it at the shared clock
+// position (small drift: playback rate nudge; large: seek), like the genomes are kept in sync.
+const video = { el: null, src: '', tex: null, ready: false, fresh: false, w: 0, h: 0 };
+function setVideo(src) {
+  if (src === video.src) return;
+  video.src = src;
+  video.ready = false;
+  if (video.el) { video.el.pause(); video.el.removeAttribute('src'); video.el.load(); video.el = null; }
+  if (!src) return;
+  const el = document.createElement('video');
+  el.muted = true; el.loop = true; el.playsInline = true; el.preload = 'auto';
+  el.crossOrigin = 'anonymous';   // the host's server sends CORS headers, so WebGL may read the frames
+  el.addEventListener('loadeddata', () => {
+    if (video.el !== el) return;
+    video.ready = true; video.w = el.videoWidth; video.h = el.videoHeight;
+    syncVideo(true);
+  });
+  el.addEventListener('error', () => {
+    if (video.el === el) { video.ready = false; console.warn('fractaldream: video failed', src, el.error && el.error.message); }
+  });
+  if (el.requestVideoFrameCallback) {
+    const onFrame = () => { if (video.el !== el) return; video.fresh = true; el.requestVideoFrameCallback(onFrame); };
+    el.requestVideoFrameCallback(onFrame);
+  }
+  el.src = src;
+  video.el = el;
+  if (!paused) el.play().catch(() => {});
+}
+function syncVideo(force) {
+  const el = video.el, d = el && el.duration;
+  if (!el || !video.ready || !isFinite(d) || d <= 0) return;
+  const want = (((Date.now() / 1000 - (settings.videoStart || 0)) % d) + d) % d;
+  let err = el.currentTime - want;
+  if (err > d / 2) err -= d; else if (err < -d / 2) err += d;
+  if (force || Math.abs(err) > 1.5) { el.currentTime = want; el.playbackRate = 1; }
+  else el.playbackRate = Math.abs(err) < 0.04 ? 1 : 1 - Math.max(-0.1, Math.min(0.1, err * 0.5));
+}
+// Uploads a new video frame; returns whether a frame is available.
+function videoTexture() {
+  const el = video.el;
+  if (!el || !video.ready || el.readyState < 2) return false;
+  if (!video.tex) {
+    video.tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, video.tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
+    video.fresh = true;
+  }
+  if (video.fresh || !el.requestVideoFrameCallback) {
+    gl.bindTexture(gl.TEXTURE_2D, video.tex);
+    try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el); }
+    catch (e) { console.warn('fractaldream: video frame not readable', e); video.ready = false; return false; }
+    video.fresh = false;
+    video.w = el.videoWidth; video.h = el.videoHeight;
+  }
+  return true;
+}
+let videoSyncAt = 0;
 
 // ---------- loop with FPS cap ----------
 let last = 0, fpsCount = 0, fpsTime = 0, fpsShown = 0;
@@ -567,6 +646,7 @@ function sendStats() {
 function setPaused(p) {
   if (p === paused) return;
   paused = p;
+  if (video.el) { if (paused) video.el.pause(); else { video.el.play().catch(() => {}); syncVideo(true); } }
   if (!paused) { targets.fresh = true; diag.lastTs = 0; requestAnimationFrame(loop); }
   else updateDebug();
 }
@@ -602,6 +682,8 @@ function applySettings(next) {
   if (settings.mode !== oldMode) { genomeCache.clear(); flameCache.clear(); }
   if (settings.style !== 'lace' && settings.style !== 'bold') settings.style = 'bold';
   loadStory(settings.story);
+  setVideo(settings.videoSrc || '');
+  if (video.ready && next.videoStart !== undefined) syncVideo(true);
   updateDebug();
 }
 
@@ -642,6 +724,7 @@ function updateDebug() {
     `render ${targets.w}×${targets.h} (${Math.round(settings.renderScale * 100)} %)${halfFloat ? ' f16' : ''} · ${settings.mode} · ${settings.style} · screen ${instance.screen}`,
     `engine ${state.engine}${state.wFlame > 0 && state.wFlame < 1 ? ' (crossfade ' + n(state.wFlame) + ')' : ''} · genome ${state.idx} · morph ${n(state.morph)}` +
       (state.points ? ` · ${n(state.points / 1e6)} M points` : ''),
+    (video.src ? `video ${video.ready ? video.w + '×' + video.h + ' at ' + n(video.el.currentTime, 1) + ' s' : 'loading…'} · mix ${n(state.vMix || 0)} · ` : '') +
     `story ${state.story}${fx.phase ? ` · phase "${fx.phase}" · t ${n(fx.storyT % (state.storyLen || 1), 0)} / ${n(state.storyLen, 0)} s` : ''}`,
     ['intensity', 'saturation', 'breathing', 'drift', 'tunnel', 'spiral', 'lattice', 'flash', 'fade', 'noise', 'chroma'].map((k) => `${k} ${n(fx[k])}`).join('  '),
     `fly ${n(fx.flyAmt || 0)} speed ${n(fx.flySpeed, 3)} steer ${n(fx.steer)} surge ${n(fx.surge)}  ` +

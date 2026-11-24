@@ -13,6 +13,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QFrame>
 #include <QGuiApplication>
@@ -122,6 +123,49 @@ SettingsWindow::SettingsWindow(App *app) : m_app(app), m_previewBridge(new HostB
     buttons->addWidget(folder);
     buttons->addStretch();
     f->addRow(buttons);
+
+    // ---- video ----
+    f = section("Video");
+    m_videoPick = new QComboBox;
+    m_videoPick->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_videoPick->setMinimumContentsLength(24);
+    connect(m_videoPick, &QComboBox::activated, this, [this] {
+        const QString id = m_videoPick->currentData().toString();
+        if (id == "?file") {
+            const QString file = QFileDialog::getOpenFileName(this, "Choose a video", QDir::homePath(),
+                "Videos (*.mp4 *.webm *.mkv *.mov *.m4v *.ogv);;All files (*)");
+            if (!file.isEmpty())
+                m_app->setVideo("file:" + file);
+            render();
+            return;
+        }
+        m_app->setVideo(id);
+    });
+    f->addRow(m_videoPick);
+    auto *linkRow = new QHBoxLayout;
+    m_videoLink = new QLineEdit;
+    m_videoLink->setPlaceholderText("YouTube link to stream");
+    auto *play = new QPushButton("Play link");
+    auto playLink = [this] {
+        const QString link = m_videoLink->text().trimmed();
+        if (link.isEmpty())
+            return;
+        m_app->setVideo("url:" + (link.contains("://") ? link : "https://" + link));
+        m_videoLink->clear();
+    };
+    connect(m_videoLink, &QLineEdit::returnPressed, this, playLink);
+    connect(play, &QPushButton::clicked, this, playLink);
+    linkRow->addWidget(m_videoLink, 1);
+    linkRow->addWidget(play);
+    f->addRow(linkRow);
+    m_videoStatus = note({});
+    f->addRow(m_videoStatus);
+    f->addRow("Video mix", slider("videoMix", 0, 1, 0.05, [](double v) {
+        return v <= 0 ? QStringLiteral("fractals") : v >= 1 ? QStringLiteral("video") : pct(v);
+    }));
+    f->addRow(note("Plays a video inside the wallpaper, silent and looping, in step on every screen. Trails, flight "
+                   "and colour run over it; in the middle both are blended. Stories can change the mix. Links are "
+                   "streamed with yt-dlp while they play, nothing is saved."));
 
     // ---- story from a video ----
     f = section("Story from a video");
@@ -419,6 +463,28 @@ void SettingsWindow::render()
             desc = o.value("description").toString();
     }
     m_story->setCurrentIndex(qMax(0, m_story->findData(cur)));
+
+    const QString video = s.value("video").toString();
+    auto videoLabel = [](const QString &id) {
+        return id.startsWith("file:") ? QFileInfo(id.mid(5)).fileName() : id.mid(4);
+    };
+    m_videoPick->clear();
+    m_videoPick->addItem("None – fractals only", QString());
+    QStringList ids;
+    if (!video.isEmpty())
+        ids << video;
+    for (const QJsonValue &r : s.value("videoRecent").toArray())
+        if (!ids.contains(r.toString()) && !r.toString().isEmpty())
+            ids << r.toString();
+    for (const QString &id : ids)
+        m_videoPick->addItem(QIcon::fromTheme(id.startsWith("url:") ? "internet-services" : "video-x-generic"), videoLabel(id), id);
+    m_videoPick->addItem(QIcon::fromTheme("document-open"), "Choose a video file…", QStringLiteral("?file"));
+    m_videoPick->setCurrentIndex(qMax(0, m_videoPick->findData(video)));
+    const QJsonObject vs = state.value("video").toObject();
+    m_videoStatus->setText(video.isEmpty() ? QString() : vs.value("status").toString().toHtmlEscaped());
+    m_videoStatus->setStyleSheet(vs.value("error").toBool() ? "color: #d65050;" : QString());
+    m_videoStatus->setEnabled(vs.value("error").toBool());   // errors not dimmed
+    m_videoStatus->setVisible(!video.isEmpty());
     m_storyDesc->setText(desc);
     m_flameShareRow->setEnabled(s.value("engine").toString("both") == "both");
     m_pauseCovered->setChecked(s.value("pauseWhenCovered").toBool());
