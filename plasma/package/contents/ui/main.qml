@@ -253,6 +253,8 @@ WallpaperItem {
             worldId: WebEngineScript.MainWorld,
         }]
         settings.localContentCanAccessFileUrls: true
+        // the video comes from the tray app's server on 127.0.0.1; file:// pages may not load http:// otherwise
+        settings.localContentCanAccessRemoteUrls: true
         settings.focusOnNavigationEnabled: false
         settings.showScrollBars: false
         onUrlChanged: root.pageReady = false
