@@ -32,6 +32,7 @@ Every monitor evaluates the same story from the same clock, so all screens stay 
 | Dark turn | 8:00 | uneasy › drain › jitter › trough › relief | Bad-trip arc: colours drain, grain, strobing, black trough, relief. |
 | Geometry ladder | 13:00 | level 1 drifting › … › level 6 immersion › descent | Climbs geometry levels 2 → 4 → 6 → 8 → 12-fold, then down. |
 | Flame voyage | 16:00 | veils › mandala bloom › nebula tunnel › bubble worlds › starburst › drifting filaments | Montage like fractal-art videos; switches between flames and classic. |
+| Interdimensional flight | 10:30 | drift › glide › hover › drifting back › deep glide › warp surges › arrival | Flying through the fractal worlds: steady banking glides, a hover, warp surges. Speeds and banking measured from trip-simulation fly-through videos. |
 
 The first five are the original stories of the KDE Plasma version (identical on both). The trip-style stories were written from the general vocabulary of "trip simulation" videos
 (breathing, tracers, form constants, tunnels, breakthrough), not copied from any one video.
@@ -55,7 +56,7 @@ What the analyzer looks at (64×36 pixels, 2 frames per second), and what it tur
 | colour drift over time | hueSpeed |
 | motion compared with the video's own calm level | drift, morphRate, trails |
 | scene cuts | faster morphing, shorter trails |
-| zooming in/out | zoomSpeed, *tunnel* |
+| zooming in/out | zoomSpeed, *tunnel*; sustained, it's flight: *fly*, flySpeed (sign = forward/back), surge (rushes and recoils) |
 | rotation | rotSpeed, *spiral* |
 | fine detail compared with the video's own level | grain (noise), *lattice* |
 | radial symmetry (2–12-fold) | forced kaleidoscope (*sym*, *symMix*) |
@@ -109,8 +110,12 @@ Settings window or the tray menu opens.
 | rotSpeed | 0.02 | -0.15 – 0.15 | rotation speed (sign = direction) |
 | hueSpeed | 0.01 | 0 – 0.1 | colour cycling speed |
 | morphRate | 1 | 0.25 – 3 | how fast fractals change (× normal) |
+| fly | -1 | 0 – 1 | **flying through**: layers of the image come towards you and pass by (-1 = your Fly through setting) |
+| flySpeed | 0.25 | -0.6 – 1 | flight speed in log-scale per second: 0.25 doubles sizes every ~2.8 s; negative flies backwards |
+| steer | 0.3 | 0 – 1 | how far the flight's vanishing point wanders (banking) |
+| surge | 0 | 0 – 1 | quick rushes forward and recoils, as in DMT-style videos |
 
-The four *speed/rate* keys are integrated over time, so changing them speeds motion up or slows it
+The five *speed/rate* keys (including flySpeed) are integrated over time, so changing them speeds motion up or slows it
 down smoothly instead of jumping.
 
 Quick test in a browser (from the project): `python -m http.server 8765 --directory web`, then

@@ -19,6 +19,8 @@ const DEFAULT_SETTINGS = {
   debug: false,          // diagnostics overlay on every screen (host setting)
   engine: 'both',        // classic (escape-time) | flames | both
   style: 'bold',         // look of the classic engine: bold (big graphic shapes) | lace (the Plasma renderer's dense filaments)
+  fly: 0,                // layered flight when no story sets it (0 = off, 1 = full)
+  flyPace: 1.0,          // flight speed multiplier
   flameShare: 0.5,       // in 'both': fraction of genomes that are flames (a story's `flames` overrides)
 };
 
@@ -147,6 +149,7 @@ function fxAt(nowSec) {
     fx.zoomPhase = Story.integral(story, storyT, 'zoomSpeed') * P;
     fx.rotPhase = Story.integral(story, storyT, 'rotSpeed') * P;
     fx.huePhase = Story.integral(story, storyT, 'hueSpeed') * P;
+    fx.flyDist = Story.integral(story, storyT, 'flySpeed') * P;
     // Genome clock: absolute start + integrated morph rate (deterministic).
     fx.clock = (settings.storyStart || 0) + Story.integral(story, storyT, 'morphRate') * P;
   } else {
@@ -154,9 +157,22 @@ function fxAt(nowSec) {
     fx.zoomPhase = nowSec * fx.zoomSpeed;
     fx.rotPhase = nowSec * fx.rotSpeed;
     fx.huePhase = nowSec * fx.hueSpeed;
+    fx.flyDist = nowSec * fx.flySpeed;
     fx.clock = nowSec;
   }
   fx.storyT = storyT;
+  // Flight: amount (story or setting), distance with surges, wandering focus. All from the clock, so
+  // every screen flies the same path.
+  fx.flyAmt = Math.min(1, Math.max(0, fx.fly >= 0 ? fx.fly : settings.fly));
+  if (fx.flyAmt > 0) {
+    const t = nowSec, sharp = (x) => Math.sign(x) * x * x * x * x;
+    // surges: quick rushes forward and recoils (displacement; ~1 log-unit/s peaks at surge 1)
+    const surge = fx.surge * (0.8 * sharp(Math.sin(t * 0.9)) + 0.5 * sharp(Math.sin(t * 0.37 + 1.3)));
+    fx.flyD = fx.flyDist * settings.flyPace + surge;
+    const st = fx.steer;
+    fx.foe = [0.5 + st * (0.12 * Math.sin(t * 0.13) + 0.08 * Math.sin(t * 0.051 + 2.0)),
+              0.5 + st * (0.10 * Math.sin(t * 0.11 + 1.0) + 0.07 * Math.sin(t * 0.043))];
+  }
   return fx;
 }
 
@@ -245,8 +261,9 @@ function makeTarget(w, h) {
   else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  // mirrored repeat: flight layers sample outside 0..1 (shrunken far layers tile without seams)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
   const fbo = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
@@ -492,6 +509,11 @@ function frame(nowMs) {
   gl.uniform1f(progTrail.u.uTrail, targets.fresh ? 0 : Math.min(0.97, trail));
   gl.uniform1f(progTrail.u.uChroma, 0.5 + fx.noise);
   gl.uniform1f(progTrail.u.uSplit, Math.max(0, fx.chroma || 0));
+  gl.uniform1f(progTrail.u.uAspect, aspect);
+  gl.uniform1f(progTrail.u.uFly, fx.flyAmt || 0);
+  gl.uniform1f(progTrail.u.uFlyD, fx.flyAmt > 0 ? fx.flyD % 3600 : 0);
+  // field uv is GL y-up in the shaders
+  gl.uniform2f(progTrail.u.uFlyFoe, fx.foe ? fx.foe[0] : 0.5, fx.foe ? 1 - fx.foe[1] : 0.5);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   targets.fresh = false;
 
@@ -621,6 +643,7 @@ function updateDebug() {
       (state.points ? ` · ${n(state.points / 1e6)} M points` : ''),
     `story ${state.story}${fx.phase ? ` · phase "${fx.phase}" · t ${n(fx.storyT % (state.storyLen || 1), 0)} / ${n(state.storyLen, 0)} s` : ''}`,
     ['intensity', 'saturation', 'breathing', 'drift', 'tunnel', 'spiral', 'lattice', 'flash', 'fade', 'noise', 'chroma'].map((k) => `${k} ${n(fx[k])}`).join('  '),
+    `fly ${n(fx.flyAmt || 0)} speed ${n(fx.flySpeed, 3)} steer ${n(fx.steer)} surge ${n(fx.surge)}  ` +
     `sym ${fx.sym}/${n(fx.symMix)}  trail ${n(fx.trail >= 0 ? fx.trail : settings.trail)}  flames ${fx.flames >= 0 ? n(fx.flames) : 'setting'}  ` +
       `zoom ${n(fx.zoomSpeed, 3)}  rot ${n(fx.rotSpeed, 3)}  hue ${n(fx.hueSpeed, 3)}  morphRate ${n(fx.morphRate)}`,
     h ? `app CPU ${n(h.cpu, 1)} % · ` + (h.gpu != null ? `app GPU 3D ${n(h.gpu, 1)} % (system ${n(h.gpuTotal, 1)} %) · VRAM ${h.vramMB} MB · ` : 'GPU n/a · ') +

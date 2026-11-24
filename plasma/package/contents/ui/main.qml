@@ -17,7 +17,8 @@ WallpaperItem {
     // ---------- settings shared across screens (and with the tray app) ----------
     readonly property var sharedKeys: ["MultiMonitor", "Speed", "HoldSeconds", "MorphSeconds", "Brightness",
                                        "RenderScale", "Trail", "Fps", "Story", "StoryStart", "StoryPace",
-                                       "Vignette", "Engine", "FlameShare", "Style", "Debug", "PauseWhenCovered", "Skip"]
+                                       "Vignette", "Engine", "FlameShare", "Style", "Debug", "PauseWhenCovered", "Skip",
+                                       "Fly", "FlyPace"]
     readonly property var stringKeys: ["Story", "Engine", "Style"]
     readonly property var boolKeys: ["Debug", "PauseWhenCovered"]
     property bool applyingShared: false
@@ -108,6 +109,7 @@ WallpaperItem {
             story: String(c.Story || ""), storyStart: c.StoryStart, storyPace: c.StoryPace,
             vignette: c.Vignette, engine: String(c.Engine || "both"), flameShare: c.FlameShare,
             style: String(c.Style || "bold"), debug: !!c.Debug,
+            fly: Number(c.Fly) || 0, flyPace: Number(c.FlyPace) || 1,
         }
     }
 

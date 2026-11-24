@@ -320,6 +320,15 @@ void App::buildMenu()
 
     radio(m->addMenu("Engine"), "engine", {{"both", "Both (classic and flames)"}, {"classic", "Classic fractals"}, {"flames", "Fractal flames"}});
     radio(m->addMenu("Look"), "style", {{"bold", "Bold (big graphic shapes)"}, {"lace", "Lace (dense glowing filaments)"}});
+    QMenu *flight = m->addMenu("Fly through");
+    auto *flightGroup = new QActionGroup(flight);
+    const double curFly = m_settings.values.value("fly").toDouble();
+    for (const auto &[v, label] : QList<QPair<double, QString>>{{0.0, "Off"}, {0.5, "Half"}, {1.0, "Full"}}) {
+        QAction *a = flight->addAction(label, this, [this, v = v] { applySettings({{"fly", v}}); });
+        a->setCheckable(true);
+        a->setChecked(qAbs(curFly - v) < 0.01);
+        flightGroup->addAction(a);
+    }
     radio(m->addMenu("Monitors"), "mode", {{"span", "Span (one image across all)"}, {"mirror", "Mirror (same on each)"},
                                            {"independent", "Independent (different on each)"}});
 

@@ -27,6 +27,8 @@ Kirigami.FormLayout {
     property string cfg_Style
     property alias cfg_Debug: debug.checked
     property alias cfg_PauseWhenCovered: pauseCovered.checked
+    property alias cfg_Fly: fly.value
+    property alias cfg_FlyPace: flyPace.value
 
     // Built-in stories ship in the package; the video analyzer writes to the user dir.
     readonly property url userStoryDir: StandardPaths.writableLocation(StandardPaths.GenericDataLocation) + "/fractaldream/stories"
@@ -459,6 +461,11 @@ Kirigami.FormLayout {
             + "per minute) is streamed with yt-dlp straight into the analysis, so nothing is saved. Analyzing "
             + "takes a few seconds per minute of video. Needs ffmpeg, and yt-dlp for links."
     }
+
+    Item { Kirigami.FormData.isSection: true; Kirigami.FormData.label: "Flight" }
+
+    Slider { id: fly; Kirigami.FormData.label: "Fly through:"; from: 0; to: 1; stepSize: 0.05 }
+    Slider { id: flyPace; Kirigami.FormData.label: "Flight speed:"; from: 0.25; to: 3; stepSize: 0.05; suffix: "×" }
 
     Item { Kirigami.FormData.isSection: true; Kirigami.FormData.label: "Look" }
 

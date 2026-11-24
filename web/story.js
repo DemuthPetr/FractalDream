@@ -24,8 +24,12 @@ const Story = (() => {
     rotSpeed: 0.02,
     hueSpeed: 0.01,
     morphRate: 1.0,   // multiplies genome progression speed
+    fly: -1,          // layered flight: 0..1 (-1 = use the setting)
+    flySpeed: 0.25,   // rate key: flight speed in log-scale units/s (0.25 = size doubles every ~2.8 s)
+    steer: 0.3,       // how far the flight's vanishing point wanders (banking)
+    surge: 0.0,       // quick rushes forward and recoils
   };
-  const RATE_KEYS = ['zoomSpeed', 'rotSpeed', 'hueSpeed', 'morphRate'];
+  const RATE_KEYS = ['zoomSpeed', 'rotSpeed', 'hueSpeed', 'morphRate', 'flySpeed'];
   const KEYS = Object.keys(DEFAULTS);
 
   const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));

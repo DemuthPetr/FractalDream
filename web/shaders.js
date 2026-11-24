@@ -177,10 +177,53 @@ uniform float uChroma;
 uniform sampler2D uFlame;
 uniform float uMix;       // 0 = classic fractal, 1 = flame
 uniform float uSplit;     // story 'chroma': RGB split of the new frame (Plasma: off = (uv-0.5)*chroma*0.02)
+uniform float uAspect;    // whole field width / height
+uniform float uFly;       // layered flight amount (0 = off)
+uniform float uFlyD;      // flight distance in log-scale units (integrated speed + surges)
+uniform vec2 uFlyFoe;     // focus of expansion, field uv (GL y-up)
 
-vec3 newAt(vec2 uv) {
+vec3 imageAt(vec2 uv) {
   return uMix <= 0.0 ? texture(uNew, uv).rgb : uMix >= 1.0 ? texture(uFlame, uv).rgb
        : mix(texture(uNew, uv).rgb, texture(uFlame, uv).rgb, uMix);
+}
+
+float hash1(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
+
+// Layered flight: three copies of the image at different depths. Each grows from 0.5x to 2x around the
+// focus of expansion (so nearer layers sweep outward faster: parallax), fades in far and out near, and is
+// recycled at the back with a new twist and offset, so new structure keeps coming instead of one picture
+// zooming. Layers are composited far to near: bright structure of a nearer layer covers what is behind it,
+// its dark parts stay see-through, so structures float at different depths. Textures repeat mirrored, so
+// shrunken far layers tile without seams.
+vec3 layerAt(vec2 f, float ph, float cyc, out float w) {
+  const float LR = 1.3862944;                 // ln 4: a layer grows 4x over its life
+  float s = exp((ph - 0.5) * LR);
+  w = smoothstep(0.0, 0.25, ph) * (1.0 - smoothstep(0.75, 1.0, ph));
+  float a = (hash1(cyc) - 0.5) * 1.6;
+  vec2 off = (vec2(hash1(cyc + 7.0), hash1(cyc + 13.0)) - 0.5) * 0.5;
+  vec2 q = mat2(cos(a), sin(a), -sin(a), cos(a)) * (f / s) + off;
+  vec2 luv = (q / vec2(uAspect, 1.0) + uFlyFoe - uViewRect.xy) / uViewRect.zw;
+  return imageAt(luv) * (0.55 + 0.45 * ph);   // far layers dimmer: depth haze
+}
+
+vec3 newAt(vec2 uv) {
+  if (uFly <= 0.0) return imageAt(uv);
+  vec2 f = (uViewRect.xy + uv * uViewRect.zw - uFlyFoe) * vec2(uAspect, 1.0);
+  // phases of the three layers, sorted far (small) to near (large)
+  float x0 = uFlyD / 1.3862944;
+  vec3 ph = fract(vec3(x0, x0 + 1.0 / 3.0, x0 + 2.0 / 3.0));
+  vec3 cy = floor(vec3(x0, x0 + 1.0 / 3.0, x0 + 2.0 / 3.0)) * 3.0 + vec3(0.0, 1.0, 2.0);
+  if (ph.x > ph.y) { ph.xy = ph.yx; cy.xy = cy.yx; }
+  if (ph.y > ph.z) { ph.yz = ph.zy; cy.yz = cy.zy; }
+  if (ph.x > ph.y) { ph.xy = ph.yx; cy.xy = cy.yx; }
+  vec3 acc = vec3(0.0);
+  for (int k = 0; k < 3; k++) {
+    float w;
+    vec3 c = layerAt(f, ph[k], cy[k], w);
+    float a = w * smoothstep(0.06, 0.4, dot(c, vec3(0.299, 0.587, 0.114)));
+    acc = mix(acc, c, a);
+  }
+  return mix(imageAt(uv), acc, uFly);
 }
 
 vec2 zoomed(vec2 local, float k) {

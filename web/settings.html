@@ -82,6 +82,12 @@
   <label class="row"><span class="name">Morph time (s)</span><input type="range" id="morphSeconds" min="1" max="40" step="1"><output></output></label>
   <label class="row"><span class="name">Trails</span><input type="range" id="trail" min="0" max="0.95" step="0.01"><output></output></label>
 
+  <h2>Flight</h2>
+  <label class="row"><span class="name">Fly through</span><input type="range" id="fly" min="0" max="1" step="0.05"><output></output></label>
+  <label class="row"><span class="name">Flight speed</span><input type="range" id="flyPace" min="0.25" max="3" step="0.05"><output></output></label>
+  <p class="note">Layers of the image come towards you and pass by, so you fly through it instead of watching it.
+    Stories can fly on their own (with surges and banking); this sets it when they don't.</p>
+
   <h2>Look</h2>
   <div class="modes">
     <label><input type="radio" name="engine" value="both"> Both <small>classic fractals and fractal flames, alternating</small></label>
@@ -145,6 +151,7 @@ const fmt = {
   trail: (v) => Math.round(v * 100) + '%', brightness: (v) => Math.round(v * 100) + '%',
   vignette: (v) => Math.round(v * 100) + '%', renderScale: (v) => Math.round(v * 100) + '%',
   fps: (v) => v + '', storyPace: (v) => v.toFixed(2) + '×', flameShare: (v) => Math.round(v * 100) + '%',
+  fly: (v) => (v > 0 ? Math.round(v * 100) + '%' : 'off'), flyPace: (v) => v.toFixed(2) + '×',
 };
 const sliders = Object.keys(fmt);
 
@@ -341,7 +348,7 @@ if (host) {
   // Plain browser: no host, use defaults and the built-in story list.
   for (const el of document.querySelectorAll('.hostonly')) el.style.display = 'none';
   state.settings = { speed: 1, holdSeconds: 12, morphSeconds: 8, trail: 0.55, brightness: 1, vignette: 0.5,
-                     renderScale: 0.6, fps: 30, story: '', storyStart: 0, storyPace: 1, mode: 'mirror', engine: 'both', flameShare: 0.5, style: 'bold' };
+                     renderScale: 0.6, fps: 30, story: '', storyStart: 0, storyPace: 1, mode: 'mirror', engine: 'both', flameShare: 0.5, style: 'bold', fly: 0, flyPace: 1 };
   fetch('stories/index.json').then((r) => r.json()).then(async (ids) => {
     state.stories = await Promise.all(ids.map(async (id) => {
       const st = await (await fetch('stories/' + id + '.json')).json();

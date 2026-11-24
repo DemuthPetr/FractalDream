@@ -513,6 +513,9 @@ def window_effects(fr, fps, base_diff, base_detail):
     fits = [f for f in moving if f.conf > 0.15 and not is_cut(f)]
     w = len(fits) / max(1, len(moving))
     zoom = mean(f.zoom for f in fits) * fps * w           # log zoom per second
+    # flight: sustained forward/backward motion, and how much it surges (rushes and recoils)
+    zooms = [f.zoom * fps for f in fits]
+    zoom_sd = math.sqrt(mean((z - zoom) ** 2 for z in zooms)) * w if zooms else 0.0
     rot = mean(f.rot for f in fits) * fps / 360 * w       # revolutions per second
     # hue drift: unwrapped hue angle slope
     ang, last, acc = [], None, 0.0
@@ -564,6 +567,9 @@ def window_effects(fr, fps, base_diff, base_detail):
         'rotSpeed': clamp(1.5 * rot, -0.15, 0.15) if abs(rot) > 0.004 else 0.02,
         'hueSpeed': clamp(0.005 + 0.8 * hue_rate, 0, 0.1),
         'morphRate': clamp(0.35 + 0.45 * motion + 0.6 * cut_rate, 0.25, 3.0),
+        'fly': clamp((abs(zoom) - 0.04) * 3.5, 0, 1),
+        'flySpeed': clamp(zoom, -0.6, 1.0),
+        'surge': clamp((zoom_sd - 0.25) * 1.2, 0, 1),
     }
     return fx, secs
 
@@ -571,7 +577,8 @@ def window_effects(fr, fps, base_diff, base_detail):
 # Typical range of each key, to make distances comparable.
 SCALE = {'flames': 1.0, 'intensity': 0.9, 'saturation': 1.3, 'breathing': 0.6, 'drift': 0.65, 'tunnel': 0.9, 'spiral': 0.7,
          'lattice': 0.6, 'symMix': 1.0, 'flash': 0.7, 'fade': 0.8, 'noise': 0.35, 'trail': 0.6,
-         'zoomSpeed': 0.4, 'rotSpeed': 0.3, 'hueSpeed': 0.1, 'morphRate': 2.75}
+         'zoomSpeed': 0.4, 'rotSpeed': 0.3, 'hueSpeed': 0.1, 'morphRate': 2.75,
+         'fly': 1.0, 'flySpeed': 0.6, 'surge': 1.0}
 
 
 def distance(a, b):
@@ -658,6 +665,8 @@ def build_story(frames, fps, window, phases, length, name, description):
         fx['sym'] = int(s['fx']['sym'])
         if fx['flames'] < 0.25:     # weak evidence at 64x36: leave the engine mix to the user's setting
             fx['flames'] = -1
+        if fx['fly'] < 0.2:         # no real flight in this stretch: leave it to the user's setting
+            fx['fly'] = -1
         dur = round(s['secs'] * length, 1)
         out.append({'name': phase_name(s['fx']), 'duration': dur, 'ramp': round(min(dur / 2, 20), 1), 'fx': fx})
     return {'name': name, 'description': description, 'phases': out}

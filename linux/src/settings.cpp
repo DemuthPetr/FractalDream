@@ -65,6 +65,8 @@ QJsonObject AppSettings::defaults()
         {"engine", "both"},
         {"flameShare", 0.5},
         {"style", "bold"},
+        {"fly", 0.0},
+        {"flyPace", 1.0},
         {"debug", false},
         // host only
         {"pauseWhenCovered", true},
