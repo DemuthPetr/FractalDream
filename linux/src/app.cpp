@@ -67,6 +67,7 @@ App::App(bool showSettings) : m_settings(AppSettings::load()), m_menu(new QMenu)
         && Plasma::pluginActive();
     if (m_plasmaMode) {
         Plasma::pushSettings(m_settings.values);
+        Plasma::setPaused(false);   // a fresh start is never paused
         m_plasmaTimer.start();
     }
     rebuild();
@@ -78,6 +79,8 @@ App::App(bool showSettings) : m_settings(AppSettings::load()), m_menu(new QMenu)
 
 App::~App()
 {
+    if (m_plasmaMode && m_userPaused)
+        Plasma::setPaused(false);   // don't leave the Plasma wallpaper frozen after quitting
     m_import->kill();
     qDeleteAll(m_windows);
     delete m_settingsWindow;
@@ -266,6 +269,7 @@ void App::setPlasmaMode(bool on)
     m_plasmaMode = on;
     if (on) {
         Plasma::pushSettings(m_settings.values);
+        Plasma::setPaused(m_userPaused);
         m_plasmaTimer.start();
     } else {
         m_plasmaTimer.stop();
@@ -333,10 +337,14 @@ void App::buildMenu()
                                            {"independent", "Independent (different on each)"}});
 
     m->addSeparator();
-    QAction *pause = m->addAction("Pause", this, [this] { m_userPaused = !m_userPaused; updatePause(); });
+    QAction *pause = m->addAction("Pause", this, [this] {
+        m_userPaused = !m_userPaused;
+        if (m_plasmaMode)
+            Plasma::setPaused(m_userPaused);
+        updatePause();
+    });
     pause->setCheckable(true);
     pause->setChecked(m_userPaused);
-    pause->setEnabled(!m_plasmaMode);
     QAction *cover = m->addAction("Pause when a window covers the screen", this,
                                   [this] { applySettings({{"pauseWhenCovered", !m_settings.pauseWhenCovered()}}); });
     cover->setCheckable(true);

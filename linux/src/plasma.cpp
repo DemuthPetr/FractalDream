@@ -89,6 +89,17 @@ void skip()
     rc.sync();
 }
 
+void setPaused(bool paused)
+{
+    QSettings rc(rcFile(), QSettings::IniFormat);
+    rc.beginGroup("General");
+    rc.setValue("Paused", paused);
+    rc.setValue("Stamp", QStringLiteral("tray-%1-%2").arg(QDateTime::currentMSecsSinceEpoch())
+                             .arg(QRandomGenerator::global()->generate()));
+    rc.endGroup();
+    rc.sync();
+}
+
 bool pullSettings(QJsonObject *s, QString *seenStamp)
 {
     if (!QFileInfo::exists(rcFile()))

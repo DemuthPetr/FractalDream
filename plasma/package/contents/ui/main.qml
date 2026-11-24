@@ -18,9 +18,9 @@ WallpaperItem {
     readonly property var sharedKeys: ["MultiMonitor", "Speed", "HoldSeconds", "MorphSeconds", "Brightness",
                                        "RenderScale", "Trail", "Fps", "Story", "StoryStart", "StoryPace",
                                        "Vignette", "Engine", "FlameShare", "Style", "Debug", "PauseWhenCovered", "Skip",
-                                       "Fly", "FlyPace"]
+                                       "Fly", "FlyPace", "Paused"]
     readonly property var stringKeys: ["Story", "Engine", "Style"]
-    readonly property var boolKeys: ["Debug", "PauseWhenCovered"]
+    readonly property var boolKeys: ["Debug", "PauseWhenCovered", "Paused"]
     property bool applyingShared: false
     property string seenStamp: ""
 
@@ -232,7 +232,7 @@ WallpaperItem {
                            || tasks.data(idx, TaskManager.AbstractTasksModel.IsMaximized) === true
                 }
             }
-            root.paused = covered
+            root.paused = covered || !!root.configuration.Paused   // tray app's Pause
         }
     }
 

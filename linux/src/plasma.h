@@ -18,6 +18,8 @@ void pushSettings(const QJsonObject &settings);
 bool pullSettings(QJsonObject *settings, QString *seenStamp);
 // "Next fractal": bumps the plugin's Skip counter.
 void skip();
+// "Pause": the plugin stops rendering on every screen.
+void setPaused(bool paused);
 QString rcFile();
 
 } // namespace Plasma

@@ -580,6 +580,7 @@ async function loadStory(id) {
   storyId = id;
   if (!id) { story = null; return; }
   if (inlineStories.has(id)) { story = Story.compile(inlineStories.get(id)); return; }
+  if (location.protocol === 'file:') return;   // fetch can't work there: the host sends {type:'storyData'}
   const [kind, name] = id.split(':');
   const url = (kind === 'user' ? 'userstories/' : 'stories/') + encodeURIComponent(name) + '.json';
   try {
