@@ -8,6 +8,10 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
+#include <QDesktopServices>
+#include <QDir>
+#include <QUrl>
+#include <functional>
 #include <QDateTime>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -286,20 +290,17 @@ void App::restart(bool openSettings)
     QApplication::quit();
 }
 
-// ---------- tray menu ----------
+// ---------- tray menu: every setting, so the settings window is only needed for a video import ----------
 void App::buildMenu()
 {
     QMenu *m = m_menu;
     m->clear();
-    QAction *settings = m->addAction("Settings…", this, &App::showSettings);
-    QFont f = settings->font();
-    f.setBold(true);
-    settings->setFont(f);
-    m->addAction("Next fractal", this, &App::skipFractal);
+    const QJsonObject &v = m_settings.values;
 
-    auto radio = [this](QMenu *menu, const QString &key, const QList<QPair<QString, QString>> &items) {
+    // A choice between named values (exclusive, checkable).
+    auto radio = [this, &v](QMenu *menu, const QString &key, const QList<QPair<QString, QString>> &items) {
         auto *group = new QActionGroup(menu);
-        const QString cur = m_settings.values.value(key).toString();
+        const QString cur = v.value(key).toString();
         for (const auto &[id, label] : items) {
             QAction *a = menu->addAction(label, this, [this, key, id = id] { applySettings({{key, id}}); });
             a->setCheckable(true);
@@ -307,62 +308,131 @@ void App::buildMenu()
             group->addAction(a);
         }
     };
+    // A numeric setting as preset values (tray menus can't hold sliders). A value set elsewhere that
+    // isn't a preset shows as a checked "Custom" entry.
+    auto number = [this, &v](QMenu *parent, const QString &title, const QString &key, const QList<double> &presets,
+                             const std::function<QString(double)> &fmt) {
+        QMenu *menu = parent->addMenu(title);
+        auto *group = new QActionGroup(menu);
+        const double cur = v.value(key).toDouble();
+        bool matched = false;
+        for (double p : presets) {
+            QAction *a = menu->addAction(fmt(p), this, [this, key, p] { applySettings({{key, p}}); });
+            a->setCheckable(true);
+            const bool on = qAbs(cur - p) < 1e-3;
+            a->setChecked(on);
+            matched |= on;
+            group->addAction(a);
+        }
+        if (!matched) {
+            QAction *c = menu->addAction("Custom: " + fmt(cur));
+            c->setCheckable(true);
+            c->setChecked(true);
+            c->setEnabled(false);
+        }
+        menu->setTitle(title + "  (" + fmt(cur) + ")");
+        return menu;
+    };
+    auto toggle = [this](QMenu *menu, const QString &label, bool on, std::function<void()> fn) {
+        QAction *a = menu->addAction(label, this, std::move(fn));
+        a->setCheckable(true);
+        a->setChecked(on);
+        return a;
+    };
+    const auto pct = [](double x) { return QString::number(qRound(x * 100)) + " %"; };
+    const auto times = [](double x) { return QString::number(x, 'g', 3) + "×"; };
+    const auto secs = [](double x) { return QString::number(qRound(x)) + " s"; };
 
+    QAction *settings = m->addAction("Settings…", this, &App::showSettings);
+    QFont f = settings->font();
+    f.setBold(true);
+    settings->setFont(f);
+    m->addAction("Next fractal", this, &App::skipFractal);
+    m->addSeparator();
+
+    // ---- story ----
     QMenu *story = m->addMenu("Story");
-    const QString cur = m_settings.values.value("story").toString();
+    const QString cur = v.value("story").toString();
+    auto *storyGroup = new QActionGroup(story);
     QAction *none = story->addAction("None (free running)", this, [this] { applySettings({{"story", ""}}); });
     none->setCheckable(true);
     none->setChecked(cur.isEmpty());
+    storyGroup->addAction(none);
+    QString curName = "none";
     for (const StoryInfo &s : Stories::list()) {
         QAction *a = story->addAction(s.name, this, [this, id = s.id] { applySettings({{"story", id}, {"storyStart", nowSec()}}); });
         a->setCheckable(true);
         a->setChecked(cur == s.id);
         a->setToolTip(s.description);
+        storyGroup->addAction(a);
+        if (cur == s.id)
+            curName = s.name;
     }
+    story->setTitle("Story  (" + curName + ")");
     story->addSeparator();
     story->addAction("Restart story", this, &App::restartStory);
+    number(story, "Story length", "storyPace", {0.5, 0.75, 1, 1.5, 2, 3, 4}, times);
+    story->addSeparator();
+    story->addAction("Make a story from a video…", this, &App::showSettings);
+    story->addAction("Open my stories folder", this, [] {
+        QDir().mkpath(Paths::userStoriesDir());
+        QDesktopServices::openUrl(QUrl::fromLocalFile(Paths::userStoriesDir()));
+    });
 
-    radio(m->addMenu("Engine"), "engine", {{"both", "Both (classic and flames)"}, {"classic", "Classic fractals"}, {"flames", "Fractal flames"}});
-    radio(m->addMenu("Look"), "style", {{"bold", "Bold (big graphic shapes)"}, {"lace", "Lace (dense glowing filaments)"}});
-    QMenu *flight = m->addMenu("Fly through");
-    auto *flightGroup = new QActionGroup(flight);
-    const double curFly = m_settings.values.value("fly").toDouble();
-    for (const auto &[v, label] : QList<QPair<double, QString>>{{0.0, "Off"}, {0.5, "Half"}, {1.0, "Full"}}) {
-        QAction *a = flight->addAction(label, this, [this, v = v] { applySettings({{"fly", v}}); });
-        a->setCheckable(true);
-        a->setChecked(qAbs(curFly - v) < 0.01);
-        flightGroup->addAction(a);
-    }
+    // ---- flight ----
+    QMenu *flight = m->addMenu("Flight");
+    number(flight, "Fly through", "fly", {0, 0.25, 0.5, 0.75, 1}, [pct](double x) { return x > 0 ? pct(x) : QStringLiteral("Off"); });
+    number(flight, "Flight speed", "flyPace", {0.5, 0.75, 1, 1.5, 2, 3}, times);
+
+    // ---- motion ----
+    QMenu *motion = m->addMenu("Motion");
+    number(motion, "Speed", "speed", {0.25, 0.5, 0.75, 1, 1.5, 2, 3}, times);
+    number(motion, "Hold each fractal", "holdSeconds", {0, 5, 12, 20, 30, 60}, secs);
+    number(motion, "Morph time", "morphSeconds", {3, 8, 15, 25, 40}, secs);
+    number(motion, "Trails", "trail", {0, 0.3, 0.55, 0.75, 0.9}, [pct](double x) { return x > 0 ? pct(x) : QStringLiteral("Off"); });
+
+    // ---- look ----
+    QMenu *look = m->addMenu("Look");
+    radio(look, "engine", {{"both", "Classic fractals and flames"}, {"classic", "Classic fractals only"}, {"flames", "Fractal flames only"}});
+    look->addSeparator();
+    radio(look, "style", {{"bold", "Bold: big shapes, deep blacks"}, {"lace", "Lace: dense glowing filaments"}});
+    look->addSeparator();
+    number(look, "Share of flames", "flameShare", {0.25, 0.5, 0.75}, pct)->setEnabled(v.value("engine").toString() == "both");
+    number(look, "Brightness", "brightness", {0.6, 0.8, 1, 1.2, 1.5}, pct);
+    number(look, "Vignette", "vignette", {0, 0.25, 0.5, 0.75, 1}, [pct](double x) { return x > 0 ? pct(x) : QStringLiteral("Off"); });
+
+    // ---- monitors ----
     radio(m->addMenu("Monitors"), "mode", {{"span", "Span (one image across all)"}, {"mirror", "Mirror (same on each)"},
                                            {"independent", "Independent (different on each)"}});
 
+    // ---- performance ----
+    QMenu *perf = m->addMenu("Performance");
+    number(perf, "Render resolution", "renderScale", {0.25, 0.4, 0.6, 0.8, 1}, pct);
+    number(perf, "Frame rate limit", "fps", {15, 24, 30, 45, 60}, [](double x) { return QString::number(qRound(x)) + " fps"; });
+    QAction *cover = toggle(perf, "Pause when a window covers the screen", m_settings.pauseWhenCovered(),
+                            [this] { applySettings({{"pauseWhenCovered", !m_settings.pauseWhenCovered()}}); });
+    if (!m_coverSupported && !m_plasmaMode)
+        cover->setToolTip("Only on X11; Wayland compositors stop drawing hidden surfaces by themselves.");
+
+    // ---- diagnostics ----
+    QMenu *diag = m->addMenu("Diagnostics");
+    toggle(diag, "Debug overlay", m_settings.debug(), [this] { applySettings({{"debug", !m_settings.debug()}}); })
+        ->setToolTip("FPS, timings and story values on every screen");
+    toggle(diag, "Remote debugging (restarts)", m_settings.remoteDebugging(),
+           [this] { applySettings({{"remoteDebugging", !m_settings.remoteDebugging()}}); })
+        ->setToolTip("Developer tools for the wallpaper on 127.0.0.1:9333");
+
     m->addSeparator();
-    QAction *pause = m->addAction("Pause", this, [this] {
+    toggle(m, "Pause", m_userPaused, [this] {
         m_userPaused = !m_userPaused;
         if (m_plasmaMode)
             Plasma::setPaused(m_userPaused);
         updatePause();
     });
-    pause->setCheckable(true);
-    pause->setChecked(m_userPaused);
-    QAction *cover = m->addAction("Pause when a window covers the screen", this,
-                                  [this] { applySettings({{"pauseWhenCovered", !m_settings.pauseWhenCovered()}}); });
-    cover->setCheckable(true);
-    cover->setChecked(m_settings.pauseWhenCovered());
-    if (!m_coverSupported && !m_plasmaMode)
-        cover->setToolTip("Only on X11; Wayland compositors stop drawing hidden surfaces by themselves.");
-    QAction *login = m->addAction("Start on login", this, [] { AppSettings::setStartOnLogin(!AppSettings::startOnLogin()); });
-    login->setCheckable(true);
-    login->setChecked(AppSettings::startOnLogin());
-    QAction *dbg = m->addAction("Debug overlay", this, [this] { applySettings({{"debug", !m_settings.debug()}}); });
-    dbg->setCheckable(true);
-    dbg->setChecked(m_settings.debug());
-    if (Plasma::session() && Plasma::pluginInstalled()) {
-        QAction *pl = m->addAction("Use the Plasma wallpaper plugin", this, [this] { setPlasmaMode(!m_plasmaMode); });
-        pl->setCheckable(true);
-        pl->setChecked(m_plasmaMode);
-        pl->setToolTip("Recommended on KDE: Plasma draws Fractal Dream under its own desktop icons and widgets.");
-    }
+    toggle(m, "Start on login", AppSettings::startOnLogin(), [] { AppSettings::setStartOnLogin(!AppSettings::startOnLogin()); });
+    if (Plasma::session() && Plasma::pluginInstalled())
+        toggle(m, "Use the Plasma wallpaper plugin", m_plasmaMode, [this] { setPlasmaMode(!m_plasmaMode); })
+            ->setToolTip("Recommended on KDE: Plasma draws Fractal Dream under its own desktop icons and widgets.");
     if (!m_unsupported.isEmpty())
         m->addAction(m_unsupported)->setEnabled(false);
     m->addSeparator();
