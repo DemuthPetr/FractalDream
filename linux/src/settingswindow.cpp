@@ -114,8 +114,8 @@ SettingsWindow::SettingsWindow(App *app) : m_app(app), m_previewBridge(new HostB
     setAttribute(Qt::WA_DeleteOnClose);
     setWindowTitle("Settings");   // Qt adds the app name: "Settings — Fractal Dream"
     setWindowIcon(QIcon::fromTheme("fractaldream", QIcon(app->iconPath())));
-    resize(1100, 720);
-    setMinimumSize(760, 560);
+    resize(1280, 800);
+    setMinimumSize(900, 560);
 
     auto *form = new QWidget;
     auto *v = new QVBoxLayout(form);
@@ -345,7 +345,7 @@ SettingsWindow::SettingsWindow(App *app) : m_app(app), m_previewBridge(new HostB
     m_pauseCovered->setToolTip("Games, maximised and fullscreen apps");
     connect(m_pauseCovered, &QCheckBox::toggled, this, [this](bool on) { change({{"pauseWhenCovered", on}}); });
     f->addRow(m_pauseCovered);
-    if (Desktop::backend() == Desktop::Backend::LayerShell)
+    if (Desktop::backend() == Desktop::Backend::LayerShell && !m_app->plasmaMode())   // the Plasma plugin sees windows
         f->addRow(note("On Wayland only the compositor knows what covers the screen; it stops drawing hidden "
                        "surfaces by itself."));
 
@@ -411,7 +411,7 @@ SettingsWindow::SettingsWindow(App *app) : m_app(app), m_previewBridge(new HostB
     scroll->setWidget(form);
     scroll->setWidgetResizable(true);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setMinimumWidth(460);
+    scroll->setMinimumWidth(560);   // room for the labels, combos and buttons side by side
 
     // ---- live preview: the wallpaper renderer itself, one screen, current settings ----
     m_preview = new QWebEngineView;
@@ -430,8 +430,9 @@ SettingsWindow::SettingsWindow(App *app) : m_app(app), m_previewBridge(new HostB
     split->addWidget(scroll);
     m_previewBox = new AspectBox(m_preview);
     split->addWidget(m_previewBox);
+    split->setStretchFactor(0, 1);
     split->setStretchFactor(1, 1);
-    split->setSizes({480, 620});
+    split->setSizes({640, 640});
     auto *root = new QHBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
     root->addWidget(split);
