@@ -98,6 +98,8 @@ const Trip = (() => {
       flash: 0,
       noise: 0.04 + 0.12 * L * w.events,
       fade: 0,
+      // flight themes travel through the 3D worlds (journey engine); the others use the engine setting
+      journey: is('flight') + is('hyperspace') + is('tunnel') > 0 && L > 0.3 ? 1 : -1,
     };
     return Object.assign(fx, extra);
   }

@@ -65,6 +65,7 @@ QJsonObject AppSettings::defaults()
         {"vignette", 0.5},
         {"engine", "both"},
         {"flameShare", 0.5},
+        {"levelSeconds", 90},   // journey engine: seconds per level (world)
         {"style", "varied"},
         {"fly", 0.0},
         {"flyPace", 1.0},

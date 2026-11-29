@@ -17,7 +17,8 @@ const DEFAULT_SETTINGS = {
   storyPace: 1.0,        // >1 = slower story
   vignette: 0.5,
   debug: false,          // diagnostics overlay on every screen (host setting)
-  engine: 'both',        // classic (escape-time) | flames | both
+  engine: 'both',        // classic (escape-time) | flames | both | journey (3D flight, journey.js)
+  levelSeconds: 90,      // journey: length of one level (world)
   style: 'varied',       // classic engine: varied (every family below, picked per genome) | bold (big graphic shapes) | lace (the Plasma renderer's dense filaments)
   fly: 0,                // layered flight when no story sets it (0 = off, 1 = full)
   flyPace: 1.0,          // flight speed multiplier
@@ -397,7 +398,7 @@ const glInfo = (() => {
   };
 })();
 const diag = {
-  gpu: { flame: 0, classic: 0, post: 0 },   // ms, smoothed
+  gpu: { flame: 0, classic: 0, journey: 0, post: 0 },   // ms, smoothed
   cpuMs: 0, frameMs: 0, lastTs: 0, pending: [], host: null,
 };
 function diagActive() { return instance.debug || settings.debug; }
@@ -452,7 +453,7 @@ function program(fsrc, vsrc, attrib, feedback) {
   return { p, u };
 }
 
-let progFamily = [], progFractal, progLace, progTrail, progCopy, progFlame, progZero, progTone;
+let progFamily = [], progJourney = [], progFractal, progLace, progTrail, progCopy, progFlame, progZero, progTone;
 const targets = { w: 0, h: 0, fractal: null, flame: null, acc: null, fb: [null, null], cur: 0, fresh: true };
 const flameState = { n: 0, bufs: [], vaos: [], tf: null, cur: 0, frame: 0, active: false };
 
@@ -482,12 +483,21 @@ function resize() {
   const w = Math.max(1, Math.round(W * s)), h = Math.max(1, Math.round(H * s));
   if (w !== targets.w || h !== targets.h) {
     freeTarget(targets.fractal); freeTarget(targets.fractalB); freeTarget(targets.fb[0]); freeTarget(targets.fb[1]);
-    freeTarget(targets.flame); freeTarget(targets.acc);
+    freeTarget(targets.flame); freeTarget(targets.acc); freeTarget(targets.journey); freeTarget(targets.journeyB);
     targets.fractal = makeTarget(w, h);
     targets.fractalB = makeTarget(w, h);   // the other family while two different ones crossfade
     if (flamesOk) { targets.flame = makeTarget(w, h); targets.acc = makeTarget(w, h); flameState.active = false; }
     targets.fb = [makeTarget(w, h), makeTarget(w, h)];
+    targets.journey = targets.journeyB = null;
     targets.w = w; targets.h = h; targets.fresh = true;
+  }
+  // journey: ray marching is the costliest pass, drawn smaller (adaptive) and filtered up by the trail pass
+  const jw = Math.max(16, Math.round(w * journeyCost.scale)), jh = Math.max(9, Math.round(h * journeyCost.scale));
+  if (!targets.journey || jw !== targets.jw || jh !== targets.jh) {
+    freeTarget(targets.journey); freeTarget(targets.journeyB);
+    targets.journey = makeTarget(jw, jh);
+    targets.journeyB = makeTarget(jw, jh);   // the next level while its iris opens
+    targets.jw = jw; targets.jh = jh;
   }
 }
 
@@ -495,6 +505,7 @@ function init() {
   progFractal = program(SHADERS.fractal);
   progLace = program(SHADERS.lace);
   progFamily = FAMILIES.map((_, n) => program(SHADERS.family(n)));
+  progJourney = Journey.WORLDS.map((_, w) => program(Journey.shader(w)));
   progTrail = program(SHADERS.trail);
   progCopy = program(SHADERS.copy);
   if (flamesOk) {
@@ -667,6 +678,73 @@ function drawClassic(target, A, B, m, fx, vr, aspect, t) {
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 
+// ---------- journey: 3D worlds, level after level (journey.js) ----------
+// The journey's resolution follows its GPU time (when the driver has timer queries): it aims at a budget per
+// frame, so a slow GPU or several screens get a softer picture instead of a slide show.
+const journeyCost = { scale: 0.75, ms: 0, pending: [], checked: 0, budget: 8 };
+function journeyTimerBegin() {
+  if (!timerExt) return null;
+  const q = gl.createQuery();
+  gl.beginQuery(timerExt.TIME_ELAPSED_EXT, q);
+  return q;
+}
+function journeyTimerEnd(q, nowSec, passes) {
+  if (!q) return;
+  gl.endQuery(timerExt.TIME_ELAPSED_EXT);
+  const J = journeyCost;
+  J.pending.push([q, passes]);   // per pass: the iris draws two levels for a few seconds
+  const disjoint = gl.getParameter(timerExt.GPU_DISJOINT_EXT);
+  while (J.pending.length && gl.getQueryParameter(J.pending[0][0], gl.QUERY_RESULT_AVAILABLE)) {
+    const [p, n] = J.pending.shift();
+    const ms = gl.getQueryParameter(p, gl.QUERY_RESULT) / 1e6 / n;
+    if (!disjoint) J.ms = J.ms ? J.ms * 0.9 + ms * 0.1 : ms;
+    gl.deleteQuery(p);
+  }
+  if (J.pending.length > 30) { for (const [p] of J.pending) gl.deleteQuery(p); J.pending = []; }
+  diag.gpu.journey = J.ms;
+  if (nowSec - J.checked > 2 && J.ms > 0) {
+    J.checked = nowSec;
+    // cost ~ pixels ~ scale^2
+    const want = Math.min(1, Math.max(0.3, J.scale * Math.sqrt(J.budget / J.ms)));
+    if (Math.abs(want - J.scale) / J.scale > 0.12) { J.scale = J.scale + (want - J.scale) * 0.6; J.ms = 0; }
+  }
+}
+
+function drawJourney(target, L, time, levelLen, fx, vr, aspect, t) {
+  const cam = Journey.camera(L, time, levelLen);
+  gl.viewport(0, 0, targets.jw, targets.jh);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+  const prog = progJourney[L.world], u = prog.u;
+  gl.useProgram(prog.p);
+  gl.uniform4f(u.uViewRect, vr[0], 1 - vr[1] - vr[3], vr[2], vr[3]);
+  gl.uniform1f(u.uAspect, aspect);
+  gl.uniform1f(u.uTime, t);
+  gl.uniform4fv(u.uG, L.g);
+  gl.uniformMatrix3fv(u.uRot, false, L.R);
+  gl.uniform3f(u.uCamPos, cam.pos[0], cam.pos[1], cam.pos[2]);
+  gl.uniform3f(u.uCamFwd, cam.dir[0], cam.dir[1], cam.dir[2]);
+  gl.uniform3f(u.uCamUp, cam.up[0], cam.up[1], cam.up[2]);
+  gl.uniform1f(u.uCamD, cam.d);
+  gl.uniform1f(u.uPix, 2 / Journey.focal / (targets.jh / vr[3]));
+  gl.uniform4f(u.uFxA, fx.intensity, fx.saturation, fx.breathing, fx.drift);
+  gl.uniform4f(u.uFxB, fx.tunnel, fx.spiral, fx.lattice, fx.symMix);
+  gl.uniform4f(u.uFxC, fx.zoomPhase % (Math.PI * 2), fx.rotPhase % (Math.PI * 2), fx.huePhase % 1, fx.flash);
+  gl.uniform4f(u.uFxD, fx.fade, fx.noise, fx.sym, settings.vignette);
+  gl.uniform1f(u.uBright, settings.brightness);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  return cam;
+}
+
+// Level of the journey at clock s: the current world, and the previous one while the iris opens.
+function journeyLevels(s) {
+  const len = Math.max(20, settings.levelSeconds || 90);
+  const x = s / len, li = Math.floor(x) + skip + (settings.skip | 0), u = (x - Math.floor(x)) * len;
+  const salt = settings.mode === 'independent' ? (instance.screen + 1) * 0x9E3779B1 : 0;
+  const cur = Journey.genome(li, salt);
+  const prev = u < Journey.PORTAL ? Journey.genome(li - 1, salt) : null;
+  return { len, u, cur, prev, iris: prev ? smoothstep(0, Journey.PORTAL, u) : 0 };
+}
+
 function frame(nowMs) {
   resize();
   const nowSec = Date.now() / 1000;
@@ -696,9 +774,28 @@ function frame(nowMs) {
   const vMix = vOn ? Math.min(1, Math.max(0, fx.video >= 0 ? fx.video : settings.videoMix)) : 0;
   if (vOn && nowSec - videoSyncAt > 1) { videoSyncAt = nowSec; syncVideo(false); }
   const vOnly = vMix >= 0.999;   // nothing of the fractals shows: skip their passes
+  // journey weight: a story's `journey` or the engine setting; a ramp crossfades only in its middle part
+  // -1 = the setting; between -1 and 0 it eases from the setting to 0, so a story ramping from "setting" to
+  // an explicit value never jumps
+  const jSet = settings.engine === 'journey' ? 1 : 0;
+  const jRaw = fx.journey >= 0 ? Math.min(1, fx.journey) : fx.journey > -1 ? jSet * -fx.journey : jSet;
+  const jW = jRaw <= 0.001 ? 0 : jRaw >= 0.999 ? 1 : smoothstep(0.3, 0.7, jRaw);
+  const flatOff = vOnly || jW >= 0.999;   // the 2D engines don't show
+
+  // 1) journey -> targets.journey (+ targets.journeyB while a level's iris opens)
+  let jl = null;
+  if (jW > 0.001 && !vOnly) {
+    const tq = journeyTimerBegin();
+    jl = journeyLevels(s);
+    if (jl.prev) {
+      jl.cam = drawJourney(targets.journey, jl.prev, jl.len + jl.u, jl.len, fx, vr, aspect, t);
+      drawJourney(targets.journeyB, jl.cur, jl.u, jl.len, fx, vr, aspect, t);
+    } else jl.cam = drawJourney(targets.journey, jl.cur, jl.u, jl.len, fx, vr, aspect, t);
+    journeyTimerEnd(tq, nowSec, jl.prev ? 2 : 1);
+  } else diag.gpu.journey = 0;
 
   // 1a) flames -> targets.flame
-  if (wFlame > 0.001 && !vOnly) {
+  if (wFlame > 0.001 && !flatOff) {
     const fA = flameGenome(gi), fB = flameGenome(gi + 1);
     // Morphing from a classic genome: hold the flame genome that is fading in.
     const tq = gpuBegin('flame');
@@ -711,7 +808,7 @@ function frame(nowMs) {
   const cA = eA && !eB ? sB : sA, cB = eB && !eA ? sA : sB;
   const sameFam = cA.kind === cB.kind;
   const famMix = sameFam ? 0 : m;
-  if (wFlame < 0.999 && !vOnly) {
+  if (wFlame < 0.999 && !flatOff) {
     const tq = gpuBegin('classic');
     if (sameFam) drawClassic(targets.fractal, cA, cB, m, fx, vr, aspect, t);
     else {
@@ -725,6 +822,7 @@ function frame(nowMs) {
   // 2) blend with previous frame -> fb[cur]
   const prev = targets.fb[1 - targets.cur], out = targets.fb[targets.cur];
   gl.bindFramebuffer(gl.FRAMEBUFFER, out.fbo);
+  gl.viewport(0, 0, targets.w, targets.h);
   gl.useProgram(progTrail.p);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, targets.fractal.tex);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, prev.tex);
@@ -741,12 +839,20 @@ function frame(nowMs) {
   gl.uniform1f(progTrail.u.uChroma, 0.5 + fx.noise);
   gl.uniform1f(progTrail.u.uSplit, Math.max(0, fx.chroma || 0));
   gl.uniform1f(progTrail.u.uAspect, aspect);
-  gl.uniform1f(progTrail.u.uFly, fx.flyAmt || 0);
+  gl.uniform1f(progTrail.u.uFly, (fx.flyAmt || 0) * (1 - jW));   // layered flight fakes depth: not over 3D
   gl.uniform1f(progTrail.u.uFlyD, fx.flyAmt > 0 ? fx.flyD % 3600 : 0);
   // field uv is GL y-up in the shaders
   gl.uniform2f(progTrail.u.uFlyFoe, fx.foe ? fx.foe[0] : 0.5, fx.foe ? 1 - fx.foe[1] : 0.5);
   gl.uniform1f(progTrail.u.uVideoMix, vMix);
   gl.uniform1f(progTrail.u.uMelt, Math.max(0, fx.melt || 0));
+  gl.uniform1f(progTrail.u.uJMix, jW);
+  gl.uniform1f(progTrail.u.uIris, jl && jl.prev ? Math.max(1e-3, jl.iris) : 0);
+  if (jW > 0) {
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, targets.journey.tex);
+    gl.uniform1i(progTrail.u.uJourney, 5);
+    gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, targets.journeyB.tex);
+    gl.uniform1i(progTrail.u.uJourneyB, 6);
+  }
   gl.uniform1f(progTrail.u.uTime, t % 3600);
   if (vMix > 0) {
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, video.tex);
@@ -770,7 +876,8 @@ function frame(nowMs) {
   targets.cur = 1 - targets.cur;
 
   state = { idx: gi, morph: m, fx, story: story ? story.name : '(none)', storyLen: story ? story.length : 0,
-            engine: wFlame > 0.5 ? 'flame' : 'classic', wFlame, vMix,
+            engine: jW > 0.5 ? 'journey' : wFlame > 0.5 ? 'flame' : 'classic', wFlame, vMix, jW,
+            level: jl ? jl.cur : null, levelU: jl ? jl.u : 0, levelLen: jl ? jl.len : 0, cam: jl ? jl.cam : null,
             family: sameFam ? cA.name : cA.name + ' → ' + cB.name, score: cA.score, points: wFlame > 0.001 ? flameState.n : 0 };
 }
 
@@ -864,7 +971,7 @@ function sendStats() {
   if (!diagActive() || !HostBridge.present) return;
   HostBridge.post({
     type: 'stats', screen: instance.screen, fps: +fpsShown.toFixed(1), cap: settings.fps,
-    cpuMs: +diag.cpuMs.toFixed(2), gpu: { flame: +diag.gpu.flame.toFixed(2), classic: +diag.gpu.classic.toFixed(2), post: +diag.gpu.post.toFixed(2) },
+    cpuMs: +diag.cpuMs.toFixed(2), gpu: { flame: +diag.gpu.flame.toFixed(2), classic: +diag.gpu.classic.toFixed(2), journey: +diag.gpu.journey.toFixed(2), post: +diag.gpu.post.toFixed(2) },
     w: targets.w, h: targets.h, engine: state.engine, points: state.points, genome: state.idx,
     story: state.story, phase: state.fx ? state.fx.phase : '', gl: glInfo,
   });
@@ -951,7 +1058,7 @@ function updateDebug() {
   dbg.style.display = on ? 'block' : 'none';
   if (!on || !state.fx) return;
   const fx = state.fx, n = (v, d = 2) => (+v).toFixed(d);
-  const gpu = timerExt ? `GPU flame ${n(diag.gpu.flame)} · classic ${n(diag.gpu.classic)} · post ${n(diag.gpu.post)} ms`
+  const gpu = timerExt ? `GPU flame ${n(diag.gpu.flame)} · classic ${n(diag.gpu.classic)} · journey ${n(diag.gpu.journey)} · post ${n(diag.gpu.post)} ms`
                        : 'GPU pass timers not available';
   const h = diag.host;
   const lines = [
@@ -960,6 +1067,8 @@ function updateDebug() {
     `engine ${state.engine}${state.wFlame > 0 && state.wFlame < 1 ? ' (crossfade ' + n(state.wFlame) + ')' : ''} · genome ${state.idx} · morph ${n(state.morph)}` +
       (state.points ? ` · ${n(state.points / 1e6)} M points` : '') +
       (state.engine === 'classic' ? ` · ${state.family}${state.score != null ? ' (interest ' + n(state.score) + ')' : ''}` : ''),
+    (state.level ? `journey: level ${state.level.li} · ${state.level.depthName} · ${state.level.name} · ${n(state.levelU, 0)} / ${state.levelLen} s` +
+      (state.cam ? ` · scale ${state.cam.d.toExponential(2)}` : '') + ` · render ${targets.jw}×${targets.jh}\n` : '') +
     (video.src ? `video ${video.ready ? video.w + '×' + video.h + ' at ' + n(video.el.currentTime, 1) + ' s' : 'loading…'} · mix ${n(state.vMix || 0)} · ` : '') +
     `story ${state.story}${fx.phase ? ` · phase "${fx.phase}" · t ${n(fx.storyT % (state.storyLen || 1), 0)} / ${n(state.storyLen, 0)} s` : ''}`,
     ['intensity', 'saturation', 'breathing', 'drift', 'melt', 'tunnel', 'spiral', 'lattice', 'flash', 'fade', 'noise', 'chroma'].map((k) => `${k} ${n(fx[k])}`).join('  '),

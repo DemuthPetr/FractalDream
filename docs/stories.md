@@ -135,6 +135,7 @@ Settings window or the tray menu opens.
 | steer | 0.3 | 0 – 1 | how far the flight's vanishing point wanders (banking) |
 | surge | 0 | 0 – 1 | quick rushes forward and recoils, as in DMT-style videos |
 | melt | 0 | 0 – 1 | surfaces flow and drip, on fractals and on video |
+| journey | -1 | 0 – 1 | **3D journey**: 1 flies through the 3D worlds, 0 shows the 2D fractals, in between crossfades (-1 = your Engine setting). Trips set it in their flight phases |
 | video | -1 | 0 – 1 | how much of the playing video shows, if one is set: 0 fractals, 0.5 both, 1 video only (-1 = your Video mix setting) |
 
 The five *speed/rate* keys (including flySpeed) are integrated over time, so changing them speeds motion up or slows it

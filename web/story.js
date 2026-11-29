@@ -30,6 +30,7 @@ const Story = (() => {
     surge: 0.0,       // quick rushes forward and recoils
     video: -1,        // video mix 0..1 when a video is set (-1 = use the setting)
     melt: 0.0,        // flowing, dripping warp of the whole image (fractals and video)
+    journey: -1,      // 3D journey 0..1 (-1 = the engine setting); crossfades with the 2D engines
   };
   const RATE_KEYS = ['zoomSpeed', 'rotSpeed', 'hueSpeed', 'morphRate', 'flySpeed'];
   const KEYS = Object.keys(DEFAULTS);

@@ -4,6 +4,25 @@
 // always the centre) and a palette model with several types.
 'use strict';
 
+// Palette model shared with the journey worlds (journey.js).
+const PAL_GLSL = `
+// Palette types: 0 cosine (per-channel phases), 1 three-colour gradient, 2 duotone (dark -> colour, accent
+// peaks), 3 complementary bands, 4 one hue in value bands with white highlights.
+vec3 pal(float t, vec4 g3, vec3 c1, vec3 c2, vec3 c3) {
+  t = t * g3.y + g3.z;
+  float u = 0.5 + 0.5 * sin(2.0 * PI * t);
+  if (g3.x < 0.5) return 0.5 + 0.5 * cos(2.0 * PI * (t + c1));
+  if (g3.x < 1.5) {
+    float k = fract(t) * 3.0;
+    vec3 a = k < 1.0 ? c1 : k < 2.0 ? c2 : c3;
+    vec3 b = k < 1.0 ? c2 : k < 2.0 ? c3 : c1;
+    return mix(a, b, smoothstep(0.0, 1.0, fract(k)));
+  }
+  if (g3.x < 2.5) return mix(c1 * 0.08, c1, smoothstep(0.0, 0.7, u)) + c2 * smoothstep(0.8, 1.0, u);
+  if (g3.x < 3.5) return mix(c1, c2, smoothstep(0.3, 0.7, u));
+  return c1 * (0.2 + 0.8 * u) + vec3(0.6) * pow(u, 12.0);
+}`;
+
 // Index = FAMILY in the shader. Bold and lace are the other two families of the varied style.
 const FAMILIES = ['julia', 'box', 'kleinian', 'newton', 'liquid'];
 
@@ -45,22 +64,7 @@ vec2 kaleido(vec2 p, float n) {
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 ${COLOR_GLSL}
 
-// Palette types: 0 cosine (per-channel phases), 1 three-colour gradient, 2 duotone (dark -> colour, accent
-// peaks), 3 complementary bands, 4 one hue in value bands with white highlights.
-vec3 pal(float t, vec4 g3, vec3 c1, vec3 c2, vec3 c3) {
-  t = t * g3.y + g3.z;
-  float u = 0.5 + 0.5 * sin(2.0 * PI * t);
-  if (g3.x < 0.5) return 0.5 + 0.5 * cos(2.0 * PI * (t + c1));
-  if (g3.x < 1.5) {
-    float k = fract(t) * 3.0;
-    vec3 a = k < 1.0 ? c1 : k < 2.0 ? c2 : c3;
-    vec3 b = k < 1.0 ? c2 : k < 2.0 ? c3 : c1;
-    return mix(a, b, smoothstep(0.0, 1.0, fract(k)));
-  }
-  if (g3.x < 2.5) return mix(c1 * 0.08, c1, smoothstep(0.0, 0.7, u)) + c2 * smoothstep(0.8, 1.0, u);
-  if (g3.x < 3.5) return mix(c1, c2, smoothstep(0.3, 0.7, u));
-  return c1 * (0.2 + 0.8 * u) + vec3(0.6) * pow(u, 12.0);
-}
+${PAL_GLSL}
 
 // Each family returns (colour index, brightness, edge glow) for a point of its plane.
 

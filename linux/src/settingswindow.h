@@ -66,6 +66,7 @@ private:
     QLabel *m_confirmText, *m_videoText, *m_videoTools;
     QProgressBar *m_videoBar;
     QWidget *m_flameShareRow;
+    QWidget *m_levelRow;
     QCheckBox *m_pauseCovered, *m_debug, *m_remote, *m_login;
     QLabel *m_diagHost, *m_cdpNote;
     QTableWidget *m_diagTable;

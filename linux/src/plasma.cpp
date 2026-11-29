@@ -61,7 +61,7 @@ static const QList<QPair<QString, QString>> Keys = {
     {"brightness", "Brightness"}, {"renderScale", "RenderScale"}, {"trail", "Trail"}, {"fps", "Fps"},
     {"story", "Story"}, {"storyStart", "StoryStart"}, {"storyPace", "StoryPace"}, {"vignette", "Vignette"},
     {"engine", "Engine"}, {"flameShare", "FlameShare"}, {"style", "Style"}, {"debug", "Debug"},
-    {"fly", "Fly"}, {"flyPace", "FlyPace"},
+    {"fly", "Fly"}, {"flyPace", "FlyPace"}, {"levelSeconds", "LevelSeconds"},
     {"videoSrc", "VideoSrc"}, {"videoMix", "VideoMix"}, {"videoStart", "VideoStart"}, {"skip", "Skip"},
     {"pauseWhenCovered", "PauseWhenCovered"},
 };

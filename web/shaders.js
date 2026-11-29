@@ -189,14 +189,31 @@ uniform sampler2D uVideo;
 uniform float uVideoMix;  // 0 = fractals, 0.5 = screen blend of both, 1 = video
 uniform vec2 uVideoFit;   // field uv -> video uv around the centre (cover fit, y flipped)
 uniform float uVideoGain; // brightness setting
+uniform sampler2D uJourney;
+uniform sampler2D uJourneyB;
+uniform float uJMix;      // 0 = the 2D engines, 1 = the journey (3D)
+uniform float uIris;      // > 0: the next level (uJourneyB) opens from the middle of the field
 
 vec3 classicAt(vec2 uv) {
   return uFam <= 0.0 ? texture(uNew, uv).rgb : uFam >= 1.0 ? texture(uNewB, uv).rgb
        : mix(texture(uNew, uv).rgb, texture(uNewB, uv).rgb, uFam);
 }
-vec3 fractalAt(vec2 uv) {
+vec3 flatAt(vec2 uv) {
   return uMix <= 0.0 ? classicAt(uv) : uMix >= 1.0 ? texture(uFlame, uv).rgb
        : mix(classicAt(uv), texture(uFlame, uv).rgb, uMix);
+}
+// The journey, with the iris into the next level: a growing disc from the field centre, a bright rim.
+vec3 journeyAt(vec2 uv) {
+  vec3 a = texture(uJourney, uv).rgb;
+  if (uIris <= 0.0) return a;
+  vec2 f = (uViewRect.xy + uv * uViewRect.zw - 0.5) * vec2(uAspect, 1.0);
+  float r = length(f) / (0.5 * length(vec2(uAspect, 1.0)));   // 0 at the centre, 1 at the field's corners
+  float R = uIris * 1.15;
+  vec3 c = mix(a, texture(uJourneyB, uv).rgb, 1.0 - smoothstep(R - 0.1, R, r));
+  return c + (0.25 + c) * exp(-abs(r - R + 0.05) * 30.0) * 0.8 * sin(uIris * 3.14159);
+}
+vec3 fractalAt(vec2 uv) {
+  return uJMix <= 0.0 ? flatAt(uv) : uJMix >= 1.0 ? journeyAt(uv) : mix(flatAt(uv), journeyAt(uv), uJMix);
 }
 
 // The image the trail pass works on: fractals, the video in field coordinates (span-safe, mirrored outside),

@@ -18,7 +18,7 @@ WallpaperItem {
     readonly property var sharedKeys: ["MultiMonitor", "Speed", "HoldSeconds", "MorphSeconds", "Brightness",
                                        "RenderScale", "Trail", "Fps", "Story", "StoryStart", "StoryPace",
                                        "Vignette", "Engine", "FlameShare", "Style", "Debug", "PauseWhenCovered", "Skip",
-                                       "Fly", "FlyPace", "Paused", "VideoSrc", "VideoMix", "VideoStart"]
+                                       "Fly", "FlyPace", "Paused", "VideoSrc", "VideoMix", "VideoStart", "LevelSeconds"]
     readonly property var stringKeys: ["Story", "Engine", "Style", "VideoSrc"]
     readonly property var boolKeys: ["Debug", "PauseWhenCovered", "Paused"]
     property bool applyingShared: false
@@ -107,6 +107,7 @@ WallpaperItem {
             vignette: c.Vignette, engine: String(c.Engine || "both"), flameShare: c.FlameShare,
             style: String(c.Style || "varied"), debug: !!c.Debug,
             fly: Number(c.Fly) || 0, flyPace: Number(c.FlyPace) || 1, skip: Number(c.Skip) || 0,
+            levelSeconds: Number(c.LevelSeconds) || 90,
             videoSrc: String(c.VideoSrc || ""), videoMix: Number(c.VideoMix), videoStart: Number(c.VideoStart) || 0,
         }
     }

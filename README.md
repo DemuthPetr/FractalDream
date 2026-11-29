@@ -6,6 +6,10 @@ Electric Sheep. It runs on **Windows**, on **any Linux desktop** (tray app), and
 
 - **Two engines**: classic escape-time fractals (mandalas, tunnels, bubbles in bubbles) and **fractal
   flames** (glowing filaments, like Electric Sheep), mixed or on their own.
+- **Journey**: a steady flight through lit 3D fractal worlds (Mandelbox caverns, Kleinian caves, Menger
+  cathedrals) that sinks into ever finer detail, then passes through a portal into the next world. Levels go
+  through seven depths, from *Surface* to *Source*, each stranger than the last. Trips fly here in their
+  flight and hyperspace phases.
 - **Two classic styles**: *Bold* (big graphic shapes, deep blacks) and *Lace* (dense glowing filaments
   that fill the screen).
 - **Multi-monitor**: **Span** (one image across all), **Mirror**, or **Independent**. Screens stay in

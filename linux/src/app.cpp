@@ -518,7 +518,8 @@ void App::buildMenu()
 
     // ---- look ----
     QMenu *look = m->addMenu("Look");
-    radio(look, "engine", {{"both", "Classic fractals and flames"}, {"classic", "Classic fractals only"}, {"flames", "Fractal flames only"}});
+    radio(look, "engine", {{"both", "Classic fractals and flames"}, {"classic", "Classic fractals only"}, {"flames", "Fractal flames only"},
+                           {"journey", "Journey: fly through 3D worlds"}});
     look->addSeparator();
     radio(look, "style", {{"varied", "Varied: many fractal families"}, {"bold", "Bold: big shapes, deep blacks"}, {"lace", "Lace: dense glowing filaments"}});
     look->addSeparator();

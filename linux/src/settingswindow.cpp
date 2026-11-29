@@ -330,9 +330,12 @@ SettingsWindow::SettingsWindow(App *app) : m_app(app), m_previewBridge(new HostB
     f = section("Look");
     f->addRow("Engine", radios("engine", {{"both", "Both, alternating"},
                                           {"classic", "Classic fractals"},
-                                          {"flames", "Fractal flames"}}));
+                                          {"flames", "Fractal flames"},
+                                          {"journey", "Journey: fly through 3D worlds, level after level"}}));
     m_flameShareRow = slider("flameShare", 0, 1, 0.05, pct);
     f->addRow("Share of flames", m_flameShareRow);
+    m_levelRow = slider("levelSeconds", 30, 300, 10, secs);
+    f->addRow("Journey level length", m_levelRow);
     f->addRow("Classic style", radios("style", {{"varied", "Varied: Julia, Newton, Mandelbox, Kleinian, liquid, bold and lace"},
                                                 {"bold", "Bold: big shapes, deep blacks"},
                                                 {"lace", "Lace: dense glowing filaments"}}));
@@ -586,6 +589,7 @@ void SettingsWindow::render()
     m_videoStatus->setVisible(!video.isEmpty());
     m_storyDesc->setText(desc);
     m_flameShareRow->setEnabled(s.value("engine").toString("both") == "both");
+    m_levelRow->setEnabled(s.value("engine").toString() == "journey" || s.value("story").toString().startsWith("trip:"));
     m_pauseCovered->setChecked(s.value("pauseWhenCovered").toBool());
     m_debug->setChecked(s.value("debug").toBool());
     m_remote->setChecked(s.value("remoteDebugging").toBool());
