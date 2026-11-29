@@ -170,3 +170,48 @@ QList<StoryInfo> list()
 }
 
 } // namespace Stories
+
+namespace Trips {
+
+QList<TripSubstance> substances()
+{
+    // same profiles as web/trip.js
+    return {
+        {"lsd", "LSD", 60, "Long and clear: breathing, drifting surfaces, symmetrical textures, strong tracers and bright colour, in waves. About 10 h for real."},
+        {"mushrooms", "Psilocybin mushrooms", 60, "Organic and earthy: melting, breathing surfaces, swirling tunnels, deep waves and introspective dips. About 5½ h for real."},
+        {"dmt", "DMT", 15, "Seconds to come on: a chrysanthemum, then hyperspace, dense geometry, tunnels and rushes, a quick return. About 15 min for real."},
+        {"mescaline", "Mescaline", 90, "Slow and very colourful: vivid saturated colour, lattices and form constants, a long gentle plateau. About 12 h for real."},
+    };
+}
+
+QStringList doses() { return {"light", "common", "strong", "heroic"}; }
+
+QString id(const QString &substance, int dose, int minutes)
+{
+    return QStringLiteral("trip:%1:%2:%3").arg(substance).arg(qBound(1, dose, 4)).arg(qBound(3, minutes, 1440));
+}
+
+bool parse(const QString &id, QString *substance, int *dose, int *minutes)
+{
+    const QStringList p = id.split(':');
+    if (p.size() != 4 || p[0] != "trip")
+        return false;
+    *substance = p[1];
+    *dose = qBound(1, p[2].toInt(), 4);
+    *minutes = qBound(3, p[3].toInt(), 1440);
+    return true;
+}
+
+QString label(const QString &tripId)
+{
+    QString s;
+    int d, m;
+    if (!parse(tripId, &s, &d, &m))
+        return {};
+    for (const TripSubstance &t : substances())
+        if (t.id == s)
+            return QStringLiteral("%1, %2, %3 min").arg(t.name, doses()[d - 1]).arg(m);
+    return {};
+}
+
+} // namespace Trips

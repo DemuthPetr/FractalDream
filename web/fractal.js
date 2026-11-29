@@ -744,6 +744,8 @@ function frame(nowMs) {
   // field uv is GL y-up in the shaders
   gl.uniform2f(progTrail.u.uFlyFoe, fx.foe ? fx.foe[0] : 0.5, fx.foe ? 1 - fx.foe[1] : 0.5);
   gl.uniform1f(progTrail.u.uVideoMix, vMix);
+  gl.uniform1f(progTrail.u.uMelt, Math.max(0, fx.melt || 0));
+  gl.uniform1f(progTrail.u.uTime, t % 3600);
   if (vMix > 0) {
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, video.tex);
     gl.uniform1i(progTrail.u.uVideo, 3);
@@ -879,9 +881,16 @@ function setPaused(p) {
 // fetch() is blocked) hand them over as {type:'storyData', id, story}; those win over fetching.
 const inlineStories = new Map();
 async function loadStory(id) {
-  if (id === storyId) return;
-  storyId = id;
+  // a trip is generated here, seeded by its start: a new arc for every start, the same on every screen
+  const key = id && id.startsWith('trip:') ? id + '@' + (settings.storyStart | 0) : id;
+  if (key === storyId) return;
+  storyId = key;
   if (!id) { story = null; return; }
+  if (id.startsWith('trip:')) {
+    const data = Trip.generate(id, settings.storyStart | 0);
+    story = data ? Story.compile(data) : null;
+    return;
+  }
   if (inlineStories.has(id)) { story = Story.compile(inlineStories.get(id)); return; }
   if (location.protocol === 'file:') return;   // fetch can't work there: the host sends {type:'storyData'}
   const [kind, name] = id.split(':');
@@ -951,7 +960,7 @@ function updateDebug() {
       (state.engine === 'classic' ? ` · ${state.family}${state.score != null ? ' (interest ' + n(state.score) + ')' : ''}` : ''),
     (video.src ? `video ${video.ready ? video.w + '×' + video.h + ' at ' + n(video.el.currentTime, 1) + ' s' : 'loading…'} · mix ${n(state.vMix || 0)} · ` : '') +
     `story ${state.story}${fx.phase ? ` · phase "${fx.phase}" · t ${n(fx.storyT % (state.storyLen || 1), 0)} / ${n(state.storyLen, 0)} s` : ''}`,
-    ['intensity', 'saturation', 'breathing', 'drift', 'tunnel', 'spiral', 'lattice', 'flash', 'fade', 'noise', 'chroma'].map((k) => `${k} ${n(fx[k])}`).join('  '),
+    ['intensity', 'saturation', 'breathing', 'drift', 'melt', 'tunnel', 'spiral', 'lattice', 'flash', 'fade', 'noise', 'chroma'].map((k) => `${k} ${n(fx[k])}`).join('  '),
     `fly ${n(fx.flyAmt || 0)} speed ${n(fx.flySpeed, 3)} steer ${n(fx.steer)} surge ${n(fx.surge)}  ` +
     `sym ${fx.sym}/${n(fx.symMix)}  trail ${n(fx.trail >= 0 ? fx.trail : settings.trail)}  flames ${fx.flames >= 0 ? n(fx.flames) : 'setting'}  ` +
       `zoom ${n(fx.zoomSpeed, 3)}  rot ${n(fx.rotSpeed, 3)}  hue ${n(fx.hueSpeed, 3)}  morphRate ${n(fx.morphRate)}`,

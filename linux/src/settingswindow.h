@@ -43,6 +43,7 @@ private:
     void render();
     void sendPreview();
     void makeStory();
+    void startTrip();
     void startImport();
     void videoShow(const QString &text, double bar, bool error, bool running);
     QString diagReport() const;
@@ -53,7 +54,8 @@ private:
     QHash<QString, Slider> m_sliders;
     QHash<QString, QButtonGroup *> m_radios;
 
-    QComboBox *m_story, *m_videoPick;
+    QComboBox *m_story, *m_videoPick, *m_tripSubstance, *m_tripDose, *m_tripLength;
+    QLabel *m_tripAbout;
     QLineEdit *m_videoLink;
     QLabel *m_videoStatus;
     QLabel *m_storyDesc;

@@ -41,3 +41,18 @@ struct StoryInfo
 namespace Stories {
 QList<StoryInfo> list();
 }
+
+// Trip simulator (web/trip.js generates the story): story id trip:<substance>:<dose 1-4>:<minutes>.
+struct TripSubstance
+{
+    QString id, name;
+    int minutes;   // default length
+    QString about;
+};
+namespace Trips {
+QList<TripSubstance> substances();
+QStringList doses();                       // index 0 = dose 1 (light)
+QString id(const QString &substance, int dose, int minutes);
+bool parse(const QString &id, QString *substance, int *dose, int *minutes);
+QString label(const QString &id);          // "LSD, strong, 60 min" or ""
+}

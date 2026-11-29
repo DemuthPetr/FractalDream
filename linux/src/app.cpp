@@ -424,6 +424,34 @@ void App::buildMenu()
         if (cur == s.id)
             curName = s.name;
     }
+    // trip simulator: start a substance with the current trip's dose and length, or common and its usual length
+    QMenu *trip = story->addMenu("Trip simulator");
+    QString tSub;
+    int tDose = 2, tMin = 0;
+    const bool onTrip = Trips::parse(cur, &tSub, &tDose, &tMin);
+    if (onTrip)
+        curName = "Trip: " + Trips::label(cur);
+    for (const TripSubstance &t : Trips::substances()) {
+        const int minutes = onTrip && tSub == t.id ? tMin : t.minutes;
+        QAction *a = trip->addAction(t.name, this, [this, id = Trips::id(t.id, tDose, minutes)] {
+            applySettings({{"story", id}, {"storyStart", nowSec()}, {"storyPace", 1.0}});
+        });
+        a->setCheckable(true);
+        a->setChecked(onTrip && tSub == t.id);
+        a->setToolTip(t.about);
+        storyGroup->addAction(a);
+    }
+    trip->addSeparator();
+    QMenu *doseMenu = trip->addMenu("Dose  (" + Trips::doses()[tDose - 1] + ")");
+    for (int d = 1; d <= 4; ++d) {
+        QAction *a = doseMenu->addAction(Trips::doses()[d - 1], this, [this, d, tSub, tMin] {
+            applySettings({{"story", Trips::id(tSub, d, tMin)}, {"storyStart", nowSec()}});
+        });
+        a->setCheckable(true);
+        a->setChecked(d == tDose);
+    }
+    doseMenu->setEnabled(onTrip);
+    trip->addAction("New trip", this, &App::restartStory)->setEnabled(onTrip);
     story->setTitle("Story  (" + curName + ")");
     story->addSeparator();
     story->addAction("Restart story", this, &App::restartStory);

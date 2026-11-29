@@ -29,6 +29,7 @@ const Story = (() => {
     steer: 0.3,       // how far the flight's vanishing point wanders (banking)
     surge: 0.0,       // quick rushes forward and recoils
     video: -1,        // video mix 0..1 when a video is set (-1 = use the setting)
+    melt: 0.0,        // flowing, dripping warp of the whole image (fractals and video)
   };
   const RATE_KEYS = ['zoomSpeed', 'rotSpeed', 'hueSpeed', 'morphRate', 'flySpeed'];
   const KEYS = Object.keys(DEFAULTS);

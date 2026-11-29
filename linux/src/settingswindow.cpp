@@ -124,6 +124,40 @@ SettingsWindow::SettingsWindow(App *app) : m_app(app), m_previewBridge(new HostB
     buttons->addStretch();
     f->addRow(buttons);
 
+    // ---- trip simulator ----
+    f = section("Trip simulator");
+    m_tripSubstance = new QComboBox;
+    for (const TripSubstance &t : Trips::substances())
+        m_tripSubstance->addItem(t.name, t.id);
+    m_tripDose = new QComboBox;
+    for (const QString &d : Trips::doses())
+        m_tripDose->addItem(d.left(1).toUpper() + d.mid(1));
+    m_tripDose->setCurrentIndex(1);
+    m_tripLength = new QComboBox;
+    for (int min : {10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 330, 600, 720})
+        m_tripLength->addItem(min < 120 ? QStringLiteral("%1 min").arg(min) : QStringLiteral("%1 h").arg(min / 60.0, 0, 'g', 3), min);
+    m_tripAbout = note({});
+    connect(m_tripSubstance, &QComboBox::activated, this, [this] {
+        // each substance has its own usual length (DMT is short)
+        for (const TripSubstance &t : Trips::substances())
+            if (t.id == m_tripSubstance->currentData().toString()) {
+                m_tripLength->setCurrentIndex(qMax(0, m_tripLength->findData(t.minutes)));
+                m_tripAbout->setText(t.about);
+            }
+    });
+    f->addRow("Substance", m_tripSubstance);
+    f->addRow("Dose", m_tripDose);
+    f->addRow("Length", m_tripLength);
+    f->addRow(m_tripAbout);
+    auto *tripRow = new QHBoxLayout;
+    auto *startTrip = new QPushButton("Start trip");
+    connect(startTrip, &QPushButton::clicked, this, &SettingsWindow::startTrip);
+    tripRow->addWidget(startTrip);
+    tripRow->addStretch();
+    f->addRow(tripRow);
+    f->addRow(note("A visual simulation from the effects people describe: onset, waves, a peak with its own events, "
+                   "comedown and afterglow. Every start is a new random trip. Restart story starts another one."));
+
     // ---- video ----
     f = section("Video");
     m_videoPick = new QComboBox;
@@ -468,7 +502,23 @@ void SettingsWindow::render()
         if (o.value("id").toString() == cur)
             desc = o.value("description").toString();
     }
+    if (cur.startsWith("trip:")) {
+        m_story->insertItem(1, "Trip: " + Trips::label(cur), cur);
+        desc = "A generated trip (Trip simulator below). Every start is a new random arc.";
+        QString sub;
+        int dose, minutes;
+        if (Trips::parse(cur, &sub, &dose, &minutes)) {
+            m_tripSubstance->setCurrentIndex(qMax(0, m_tripSubstance->findData(sub)));
+            m_tripDose->setCurrentIndex(dose - 1);
+            if (m_tripLength->findData(minutes) < 0)
+                m_tripLength->addItem(QStringLiteral("%1 min").arg(minutes), minutes);
+            m_tripLength->setCurrentIndex(m_tripLength->findData(minutes));
+        }
+    }
     m_story->setCurrentIndex(qMax(0, m_story->findData(cur)));
+    for (const TripSubstance &t : Trips::substances())
+        if (t.id == m_tripSubstance->currentData().toString())
+            m_tripAbout->setText(t.about);
 
     const QString video = s.value("video").toString();
     auto videoLabel = [](const QString &id) {
@@ -512,6 +562,14 @@ void SettingsWindow::sendPreview()
     s["mode"] = "mirror";
     s["debug"] = false;
     m_previewBridge->post({{"type", "settings"}, {"settings", s}});
+}
+
+void SettingsWindow::startTrip()
+{
+    const QString id = Trips::id(m_tripSubstance->currentData().toString(), m_tripDose->currentIndex() + 1,
+                                 m_tripLength->currentData().toInt());
+    change({{"story", id}, {"storyStart", QDateTime::currentSecsSinceEpoch()}, {"storyPace", 1.0}});
+    render();
 }
 
 // ---------- story from a video ----------

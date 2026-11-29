@@ -183,6 +183,8 @@ uniform float uAspect;    // whole field width / height
 uniform float uFly;       // layered flight amount (0 = off)
 uniform float uFlyD;      // flight distance in log-scale units (integrated speed + surges)
 uniform vec2 uFlyFoe;     // focus of expansion, field uv (GL y-up)
+uniform float uMelt;      // story 'melt': flowing warp of the new image, dripping trails
+uniform float uTime;
 uniform sampler2D uVideo;
 uniform float uVideoMix;  // 0 = fractals, 0.5 = screen blend of both, 1 = video
 uniform vec2 uVideoFit;   // field uv -> video uv around the centre (cover fit, y flipped)
@@ -254,19 +256,31 @@ vec2 zoomed(vec2 local, float k) {
   return (f - uViewRect.xy) / uViewRect.zw;
 }
 
+// Melting: slow interfering waves in field coordinates (span-safe), as a uv offset of this screen.
+vec2 meltAt(vec2 uv) {
+  vec2 f = (uViewRect.xy + uv * uViewRect.zw) * vec2(uAspect, 1.0);
+  float t = uTime;
+  vec2 w = vec2(sin(f.y * 6.0 + t * 0.7) + 0.6 * sin(f.y * 13.0 - t * 1.1 + f.x * 3.0) + 0.4 * sin((f.x + f.y) * 21.0 + t * 1.7),
+                cos(f.x * 5.0 - t * 0.6) + 0.6 * cos(f.x * 11.0 + t * 0.9 - f.y * 4.0) + 0.4 * cos((f.x - f.y) * 19.0 - t * 1.3));
+  return w * uMelt * 0.012 / uViewRect.zw;
+}
+
 void main() {
+  vec2 uv = uMelt > 0.0 ? vUv + meltAt(vUv) : vUv;
   vec3 n;
   if (uSplit > 0.0) {
     // offset is measured from the centre of the whole field (span-aware), converted to this screen
-    vec2 f = uViewRect.xy + vUv * uViewRect.zw;
+    vec2 f = uViewRect.xy + uv * uViewRect.zw;
     vec2 off = (f - 0.5) * uSplit * 0.02 / uViewRect.zw;
-    n = vec3(newAt(vUv + off).r, newAt(vUv).g, newAt(vUv - off).b);
-  } else n = newAt(vUv);
+    n = vec3(newAt(uv + off).r, newAt(uv).g, newAt(uv - off).b);
+  } else n = newAt(uv);
   float k = 0.993;
   float ch = uChroma * 0.004;
-  vec3 o = vec3(texture(uPrev, zoomed(vUv, k - ch)).r,
-                texture(uPrev, zoomed(vUv, k)).g,
-                texture(uPrev, zoomed(vUv, k + ch)).b) * 0.985;
+  // melting trails run down a little and keep flowing (GL y-up: + y samples from above)
+  vec2 pv = uMelt > 0.0 ? vUv + vec2(0.0, uMelt * 0.0025 / uViewRect.w) + meltAt(vUv) * 0.15 : vUv;
+  vec3 o = vec3(texture(uPrev, zoomed(pv, k - ch)).r,
+                texture(uPrev, zoomed(pv, k)).g,
+                texture(uPrev, zoomed(pv, k + ch)).b) * 0.985;
   // keep a whole colour, chosen by luma (a per-channel max mixed R and B from different frames -> grey)
   vec3 h = n * 0.5;
   vec3 kept = mix(h, o, smoothstep(-0.02, 0.02, dot(o - h, vec3(0.299, 0.587, 0.114))));

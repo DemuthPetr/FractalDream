@@ -37,6 +37,26 @@ Every monitor evaluates the same story from the same clock, so all screens stay 
 The first five are the original stories of the KDE Plasma version (identical on both). The trip-style stories were written from the general vocabulary of "trip simulation" videos
 (breathing, tracers, form constants, tunnels, breakthrough), not copied from any one video.
 
+## Trip simulator
+Settings → Trip simulator (or the tray's Story → Trip simulator) generates a story for a substance,
+a dose and a length. Every start is a new random trip, with the same arc on every screen.
+
+| Substance | Usual length | What dominates |
+|---|---|---|
+| LSD | 60 min (about 10 h for real) | breathing, drifting surfaces, symmetrical textures, strong tracers, bright colour, in waves |
+| Psilocybin mushrooms | 60 min (about 5½ h) | melting, breathing, organic tunnels, deep waves, introspective dark dips |
+| DMT | 15 min (about 15 min) | a chrysanthemum within seconds, hyperspace, dense geometry, rushes, a quick return |
+| Mescaline | 90 min (about 12 h) | vivid colour, lattices and form constants, a long gentle plateau |
+
+A trip runs: sober, onset, a come-up in waves, a peak of themed waves (geometry, melting, tracers,
+colour, flight, and so on), comedown, afterglow. Doses are light, common, strong and heroic. Strong
+and heroic can bring one breakthrough, and heroic adds a short ego dissolution (except DMT). Dark turns
+come by chance, more often on mushrooms. The profiles follow the effects people describe (the Effect
+Index vocabulary and trip reports). They're visual impressions, not pharmacology.
+
+The story id is `trip:<substance>:<dose 1-4>:<minutes>`, for example `trip:lsd:3:60`. The trip is
+seeded by the story's start time, so Restart story gives a new one.
+
 ## Stories made from videos
 
 **Settings → Story from a video**: paste a YouTube link or pick a video file, optionally give it a
@@ -114,6 +134,7 @@ Settings window or the tray menu opens.
 | flySpeed | 0.25 | -0.6 – 1 | flight speed in log-scale per second: 0.25 doubles sizes every ~2.8 s; negative flies backwards |
 | steer | 0.3 | 0 – 1 | how far the flight's vanishing point wanders (banking) |
 | surge | 0 | 0 – 1 | quick rushes forward and recoils, as in DMT-style videos |
+| melt | 0 | 0 – 1 | surfaces flow and drip, on fractals and on video |
 | video | -1 | 0 – 1 | how much of the playing video shows, if one is set: 0 fractals, 0.5 both, 1 video only (-1 = your Video mix setting) |
 
 The five *speed/rate* keys (including flySpeed) are integrated over time, so changing them speeds motion up or slows it
