@@ -182,6 +182,8 @@ SettingsWindow::SettingsWindow(App *app) : m_app(app), m_previewBridge(new HostB
                 m_tripAbout->setText(t.about);
             }
     });
+    m_tripLength->setCurrentIndex(qMax(0, m_tripLength->findData(Trips::substances().first().minutes)));
+    m_tripAbout->setText(Trips::substances().first().about);
     f->addRow("Substance", m_tripSubstance);
     f->addRow("Dose", m_tripDose);
     f->addRow("Length", m_tripLength);
