@@ -69,12 +69,6 @@ void WallpaperWindow::setPaused(bool p)
         post({{"type", "pause"}, {"value", p}});
 }
 
-void WallpaperWindow::skip()
-{
-    if (m_ready)
-        post({{"type", "skip"}});
-}
-
 void WallpaperWindow::sendHostStats(const QJsonObject &stats)
 {
     if (m_ready)

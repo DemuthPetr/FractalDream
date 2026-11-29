@@ -33,6 +33,7 @@ public:
     void clearVideoHistory();               // forgets videoRecent; the playing video stays
     QString iconPath() const;
     QJsonObject diagnostics() const;
+    static double previewAspect(const QString &mode);   // shape of what the wallpaper shows: all screens (span) or one screen
 
 private:
     void rebuild();

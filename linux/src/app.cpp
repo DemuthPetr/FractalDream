@@ -270,6 +270,18 @@ int App::videoHeight() const
     return 2160;
 }
 
+double App::previewAspect(const QString &mode)
+{
+    QRect r;
+    if (mode == "span") {
+        for (QScreen *s : QGuiApplication::screens())
+            r = r.united(s->geometry());
+    } else if (QScreen *p = QGuiApplication::primaryScreen()) {
+        r = p->geometry();
+    }
+    return r.height() > 0 ? double(r.width()) / r.height() : 16.0 / 9.0;
+}
+
 void App::clearVideoHistory() { applySettings({{"videoRecent", QJsonArray()}}); }
 
 void App::setVideo(const QString &source)
@@ -285,12 +297,13 @@ void App::setVideo(const QString &source)
 
 void App::restartStory() { applySettings({{"storyStart", nowSec()}}); }
 
+// A setting, not a message: every page (screens, the Plasma plugin, the settings preview) offsets its genomes by
+// the same count, so they keep showing the same fractal.
 void App::skipFractal()
 {
-    if (m_plasmaMode)
-        Plasma::skip();
-    for (WallpaperWindow *w : m_windows)
-        w->skip();
+    applySettings({{"skip", m_settings.values.value("skip").toInt() + 1}});
+    if (m_settingsWindow)
+        m_settingsWindow->pushState();
 }
 
 void App::onImportStatus(const QJsonObject &st)

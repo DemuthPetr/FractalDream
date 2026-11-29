@@ -28,6 +28,7 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QResizeEvent>
 #include <QRegularExpression>
 #include <QScrollArea>
 #include <QSlider>
@@ -71,6 +72,43 @@ static bool isUrl(const QString &s)
     return scheme.match(s).hasMatch() || bare.match(s).hasMatch();
 }
 
+// Holds the preview at the wallpaper's own shape (letterboxed), so it frames the fractal like the desktop does.
+class AspectBox : public QWidget
+{
+public:
+    explicit AspectBox(QWidget *child) : m_child(child)
+    {
+        child->setParent(this);
+        setAutoFillBackground(true);
+        QPalette p = palette();
+        p.setColor(QPalette::Window, Qt::black);
+        setPalette(p);
+    }
+    void setAspect(double a)
+    {
+        if (qAbs(a - m_aspect) < 1e-3)
+            return;
+        m_aspect = a;
+        place();
+    }
+
+protected:
+    void resizeEvent(QResizeEvent *) override { place(); }
+
+private:
+    void place()
+    {
+        int w = width(), h = qRound(w / m_aspect);
+        if (h > height()) {
+            h = height();
+            w = qRound(h * m_aspect);
+        }
+        m_child->setGeometry((width() - w) / 2, (height() - h) / 2, w, h);
+    }
+    QWidget *m_child;
+    double m_aspect = 16.0 / 9.0;
+};
+
 SettingsWindow::SettingsWindow(App *app) : m_app(app), m_previewBridge(new HostBridge(this))
 {
     setAttribute(Qt::WA_DeleteOnClose);
@@ -111,7 +149,6 @@ SettingsWindow::SettingsWindow(App *app) : m_app(app), m_previewBridge(new HostB
     auto *skip = new QPushButton("Next fractal");
     connect(skip, &QPushButton::clicked, this, [this] {
         m_app->skipFractal();
-        m_previewBridge->post({{"type", "skip"}});
     });
     auto *folder = new QPushButton("Open my stories folder");
     connect(folder, &QPushButton::clicked, this, [] {
@@ -391,7 +428,8 @@ SettingsWindow::SettingsWindow(App *app) : m_app(app), m_previewBridge(new HostB
 
     auto *split = new QSplitter;
     split->addWidget(scroll);
-    split->addWidget(m_preview);
+    m_previewBox = new AspectBox(m_preview);
+    split->addWidget(m_previewBox);
     split->setStretchFactor(1, 1);
     split->setSizes({480, 620});
     auto *root = new QHBoxLayout(this);
@@ -553,13 +591,14 @@ void SettingsWindow::render()
     sendPreview();
 }
 
-// The preview always shows one screen (mirror) with the current settings, without the debug overlay.
+// The preview shows what the wallpaper shows: in span the whole field of all screens (the box has its shape),
+// otherwise one screen (independent: the first). No debug overlay.
 void SettingsWindow::sendPreview()
 {
+    m_previewBox->setAspect(App::previewAspect(m_settings.value("mode").toString()));
     if (!m_previewReady)
         return;
     QJsonObject s = m_settings;
-    s["mode"] = "mirror";
     s["debug"] = false;
     m_previewBridge->post({{"type", "settings"}, {"settings", s}});
 }

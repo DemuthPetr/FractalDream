@@ -16,8 +16,6 @@ bool setPluginActive(bool on);   // on every desktop (off: back to the plain ima
 void pushSettings(const QJsonObject &settings);
 // Plugin -> tray settings, if the plugin side changed since `seenStamp` (edits in Plasma's dialog).
 bool pullSettings(QJsonObject *settings, QString *seenStamp);
-// "Next fractal": bumps the plugin's Skip counter.
-void skip();
 // "Pause": the plugin stops rendering on every screen.
 void setPaused(bool paused);
 QString rcFile();

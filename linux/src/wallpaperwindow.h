@@ -17,7 +17,6 @@ public:
     bool start(const QJsonObject &settings);   // false: this desktop can't host a wallpaper window
     void sendSettings(const QJsonObject &settings);
     void setPaused(bool p);
-    void skip();
     void sendHostStats(const QJsonObject &stats);
 
     int index() const { return m_index; }

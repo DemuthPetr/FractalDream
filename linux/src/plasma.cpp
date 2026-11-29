@@ -62,7 +62,7 @@ static const QList<QPair<QString, QString>> Keys = {
     {"story", "Story"}, {"storyStart", "StoryStart"}, {"storyPace", "StoryPace"}, {"vignette", "Vignette"},
     {"engine", "Engine"}, {"flameShare", "FlameShare"}, {"style", "Style"}, {"debug", "Debug"},
     {"fly", "Fly"}, {"flyPace", "FlyPace"},
-    {"videoSrc", "VideoSrc"}, {"videoMix", "VideoMix"}, {"videoStart", "VideoStart"},
+    {"videoSrc", "VideoSrc"}, {"videoMix", "VideoMix"}, {"videoStart", "VideoStart"}, {"skip", "Skip"},
 };
 static const QStringList Modes = {"span", "mirror", "independent"};   // plugin MultiMonitor index
 
@@ -73,17 +73,6 @@ void pushSettings(const QJsonObject &s)
     for (const auto &[json, key] : Keys)
         rc.setValue(key, s.value(json).toVariant());
     rc.setValue("MultiMonitor", qMax(0, Modes.indexOf(s.value("mode").toString())));
-    rc.setValue("Stamp", QStringLiteral("tray-%1-%2").arg(QDateTime::currentMSecsSinceEpoch())
-                             .arg(QRandomGenerator::global()->generate()));
-    rc.endGroup();
-    rc.sync();
-}
-
-void skip()
-{
-    QSettings rc(rcFile(), QSettings::IniFormat);
-    rc.beginGroup("General");
-    rc.setValue("Skip", rc.value("Skip", 0).toInt() + 1);
     rc.setValue("Stamp", QStringLiteral("tray-%1-%2").arg(QDateTime::currentMSecsSinceEpoch())
                              .arg(QRandomGenerator::global()->generate()));
     rc.endGroup();

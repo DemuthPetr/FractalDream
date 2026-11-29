@@ -69,10 +69,7 @@ WallpaperItem {
         function onValueChanged(key, value) {
             if (!root.applyingShared && root.sharedKeys.indexOf(key) >= 0)
                 root.publish([key])
-            if (key === "Skip")
-                root.post({ type: "skip" })
-            else
-                root.sendSettings()
+            root.sendSettings()
             if (key === "Story")
                 root.loadStory()
         }
@@ -109,7 +106,7 @@ WallpaperItem {
             story: String(c.Story || ""), storyStart: c.StoryStart, storyPace: c.StoryPace,
             vignette: c.Vignette, engine: String(c.Engine || "both"), flameShare: c.FlameShare,
             style: String(c.Style || "varied"), debug: !!c.Debug,
-            fly: Number(c.Fly) || 0, flyPace: Number(c.FlyPace) || 1,
+            fly: Number(c.Fly) || 0, flyPace: Number(c.FlyPace) || 1, skip: Number(c.Skip) || 0,
             videoSrc: String(c.VideoSrc || ""), videoMix: Number(c.VideoMix), videoStart: Number(c.VideoStart) || 0,
         }
     }

@@ -25,6 +25,7 @@ const DEFAULT_SETTINGS = {
   videoSrc: '',          // video to mix in, a URL the host serves (CORS-enabled); '' = none
   videoMix: 0.5,         // 0 = fractals only, 0.5 = both (screen blend), 1 = video only (a story's `video` overrides)
   videoStart: 0,         // epoch seconds: video time = (now - videoStart) mod duration, the same on every screen
+  skip: 0,               // host's "Next fractal" count: genome offset, the same for every page (screens, preview)
 };
 
 // Per-instance data supplied by the host via the URL (never synced):
@@ -677,18 +678,19 @@ function frame(nowMs) {
   const idx = Math.floor(s / cycle);
   const f = s - idx * cycle;
   const m = smoothstep(hold, cycle, f);
+  const gi = idx + skip + (settings.skip | 0);   // genome index: clock + host skips + local (Space) skips
   let sA, sB;
-  if (settings.style === 'varied') { sA = variedGenome(idx + skip); sB = variedGenome(idx + skip + 1); }
+  if (settings.style === 'varied') { sA = variedGenome(gi); sB = variedGenome(gi + 1); }
   else {
     const lace = settings.style === 'lace', gen = lace ? laceGenome : genome;
     const side = (i) => ({ kind: settings.style, name: settings.style, prog: lace ? progLace : progFractal, g: gen(i), lace });
-    sA = side(idx + skip); sB = side(idx + skip + 1);
+    sA = side(gi); sB = side(gi + 1);
   }
   const { vr, aspect } = fieldGeometry();
   const trail = fx.trail >= 0 ? fx.trail : settings.trail;
   const t = (s % 86400);
   // Engine per genome: same engine -> interpolate genomes; different -> crossfade the two renders.
-  const eA = isFlame(idx + skip, fx), eB = isFlame(idx + skip + 1, fx);
+  const eA = isFlame(gi, fx), eB = isFlame(gi + 1, fx);
   const wFlame = eA + (eB - eA) * m;
   const vOn = videoTexture();
   const vMix = vOn ? Math.min(1, Math.max(0, fx.video >= 0 ? fx.video : settings.videoMix)) : 0;
@@ -697,7 +699,7 @@ function frame(nowMs) {
 
   // 1a) flames -> targets.flame
   if (wFlame > 0.001 && !vOnly) {
-    const fA = flameGenome(idx + skip), fB = flameGenome(idx + skip + 1);
+    const fA = flameGenome(gi), fB = flameGenome(gi + 1);
     // Morphing from a classic genome: hold the flame genome that is fading in.
     const tq = gpuBegin('flame');
     drawFlame(eA ? fA : fB, eB ? fB : fA, eA && eB ? m : 0, fx, vr, aspect, t);
@@ -767,7 +769,7 @@ function frame(nowMs) {
   gpuEnd(tqPost);
   targets.cur = 1 - targets.cur;
 
-  state = { idx: idx + skip, morph: m, fx, story: story ? story.name : '(none)', storyLen: story ? story.length : 0,
+  state = { idx: gi, morph: m, fx, story: story ? story.name : '(none)', storyLen: story ? story.length : 0,
             engine: wFlame > 0.5 ? 'flame' : 'classic', wFlame, vMix,
             family: sameFam ? cA.name : cA.name + ' → ' + cB.name, score: cA.score, points: wFlame > 0.001 ? flameState.n : 0 };
 }

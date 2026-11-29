@@ -17,6 +17,7 @@ class QPushButton;
 class QSlider;
 class QTableWidget;
 class QWebEngineView;
+class AspectBox;
 
 // Native settings dialog (Qt Widgets) with a live preview of the wallpaper on the right. The same options
 // as the Windows app; changes apply immediately to every monitor.
@@ -71,6 +72,7 @@ private:
     QJsonObject m_lastDiag;
 
     QWebEngineView *m_preview;
+    AspectBox *m_previewBox;
     HostBridge *m_previewBridge;
     bool m_previewReady = false;
 };
