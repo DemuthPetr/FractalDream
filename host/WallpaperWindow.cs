@@ -131,7 +131,27 @@ static class WebHost
     {
         Directory.CreateDirectory(AppSettings.UserStoriesDir);
         core.AddWebResourceRequestedFilter($"https://{AppHost}/*", CoreWebView2WebResourceContext.All);
-        core.WebResourceRequested += (_, e) => e.Response = Serve(core.Environment, e.Request.Uri);
+        core.WebResourceRequested += async (_, e) =>
+        {
+            var uri = new Uri(e.Request.Uri);
+            if (uri.AbsolutePath.StartsWith("/video/") && VideoServer.Current != null)
+            {
+                // the wallpaper video, with byte ranges (VideoServer); may wait for a stream block, so deferred
+                var deferral = e.GetDeferral();
+                try
+                {
+                    string range = e.Request.Headers.Contains("Range") ? e.Request.Headers.GetHeader("Range") : null;
+                    e.Response = await VideoServer.Current.RespondAsync(core.Environment, uri.AbsolutePath, range);
+                }
+                catch (Exception)
+                {
+                    e.Response = core.Environment.CreateWebResourceResponse(null, 500, "Error", "");
+                }
+                finally { deferral.Complete(); }
+                return;
+            }
+            e.Response = Serve(core.Environment, e.Request.Uri);
+        };
         var s = core.Settings;
         s.AreDefaultContextMenusEnabled = devTools;
         s.AreDevToolsEnabled = devTools;

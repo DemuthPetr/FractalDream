@@ -938,7 +938,7 @@ if (HostBridge.present) {
   });
   HostBridge.post({ type: 'ready' });
 }
-// Settings preview (settings.html embeds this page in an iframe).
+// Embedding page (a parent window posting {type:'settings'}); the hosts' native settings windows use the bridge instead.
 window.addEventListener('message', (e) => {
   if (e.source === window.parent && e.data && e.data.type === 'settings') applySettings(e.data.settings || {});
 });
