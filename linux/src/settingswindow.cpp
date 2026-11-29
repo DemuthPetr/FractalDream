@@ -260,7 +260,8 @@ SettingsWindow::SettingsWindow(App *app) : m_app(app), m_previewBridge(new HostB
                                           {"flames", "Fractal flames"}}));
     m_flameShareRow = slider("flameShare", 0, 1, 0.05, pct);
     f->addRow("Share of flames", m_flameShareRow);
-    f->addRow("Classic style", radios("style", {{"bold", "Bold: big shapes, deep blacks"},
+    f->addRow("Classic style", radios("style", {{"varied", "Varied: Julia, Newton, Mandelbox, Kleinian, liquid, bold and lace"},
+                                                {"bold", "Bold: big shapes, deep blacks"},
                                                 {"lace", "Lace: dense glowing filaments"}}));
     f->addRow("Brightness", slider("brightness", 0.2, 1.8, 0.05, pct));
     f->addRow("Vignette", slider("vignette", 0, 1, 0.05, pct));

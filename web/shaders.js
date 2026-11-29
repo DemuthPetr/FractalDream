@@ -176,6 +176,8 @@ uniform float uTrail;
 uniform float uChroma;
 uniform sampler2D uFlame;
 uniform float uMix;       // 0 = classic fractal, 1 = flame
+uniform sampler2D uNewB;  // the next classic family while two different ones crossfade
+uniform float uFam;       // 0 = uNew, 1 = uNewB
 uniform float uSplit;     // story 'chroma': RGB split of the new frame (Plasma: off = (uv-0.5)*chroma*0.02)
 uniform float uAspect;    // whole field width / height
 uniform float uFly;       // layered flight amount (0 = off)
@@ -186,9 +188,13 @@ uniform float uVideoMix;  // 0 = fractals, 0.5 = screen blend of both, 1 = video
 uniform vec2 uVideoFit;   // field uv -> video uv around the centre (cover fit, y flipped)
 uniform float uVideoGain; // brightness setting
 
+vec3 classicAt(vec2 uv) {
+  return uFam <= 0.0 ? texture(uNew, uv).rgb : uFam >= 1.0 ? texture(uNewB, uv).rgb
+       : mix(texture(uNew, uv).rgb, texture(uNewB, uv).rgb, uFam);
+}
 vec3 fractalAt(vec2 uv) {
-  return uMix <= 0.0 ? texture(uNew, uv).rgb : uMix >= 1.0 ? texture(uFlame, uv).rgb
-       : mix(texture(uNew, uv).rgb, texture(uFlame, uv).rgb, uMix);
+  return uMix <= 0.0 ? classicAt(uv) : uMix >= 1.0 ? texture(uFlame, uv).rgb
+       : mix(classicAt(uv), texture(uFlame, uv).rgb, uMix);
 }
 
 // The image the trail pass works on: fractals, the video in field coordinates (span-safe, mirrored outside),

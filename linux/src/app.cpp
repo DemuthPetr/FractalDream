@@ -479,7 +479,7 @@ void App::buildMenu()
     QMenu *look = m->addMenu("Look");
     radio(look, "engine", {{"both", "Classic fractals and flames"}, {"classic", "Classic fractals only"}, {"flames", "Fractal flames only"}});
     look->addSeparator();
-    radio(look, "style", {{"bold", "Bold: big shapes, deep blacks"}, {"lace", "Lace: dense glowing filaments"}});
+    radio(look, "style", {{"varied", "Varied: many fractal families"}, {"bold", "Bold: big shapes, deep blacks"}, {"lace", "Lace: dense glowing filaments"}});
     look->addSeparator();
     number(look, "Share of flames", "flameShare", {0.25, 0.5, 0.75}, pct)->setEnabled(v.value("engine").toString() == "both");
     number(look, "Brightness", "brightness", {0.6, 0.8, 1, 1.2, 1.5}, pct);

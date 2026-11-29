@@ -108,7 +108,7 @@ WallpaperItem {
             brightness: c.Brightness, renderScale: c.RenderScale, trail: c.Trail, fps: c.Fps,
             story: String(c.Story || ""), storyStart: c.StoryStart, storyPace: c.StoryPace,
             vignette: c.Vignette, engine: String(c.Engine || "both"), flameShare: c.FlameShare,
-            style: String(c.Style || "bold"), debug: !!c.Debug,
+            style: String(c.Style || "varied"), debug: !!c.Debug,
             fly: Number(c.Fly) || 0, flyPace: Number(c.FlyPace) || 1,
             videoSrc: String(c.VideoSrc || ""), videoMix: Number(c.VideoMix), videoStart: Number(c.VideoStart) || 0,
         }

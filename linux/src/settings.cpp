@@ -65,7 +65,7 @@ QJsonObject AppSettings::defaults()
         {"vignette", 0.5},
         {"engine", "both"},
         {"flameShare", 0.5},
-        {"style", "bold"},
+        {"style", "varied"},
         {"fly", 0.0},
         {"flyPace", 1.0},
         {"videoMix", 0.5},
