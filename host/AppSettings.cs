@@ -35,7 +35,8 @@ sealed class AppSettings
         ["flyPace"] = 1.0,
         ["videoMix"] = 0.5,
         ["videoStart"] = 0,
-        ["skip"] = 0,              // "Next fractal" count; every page offsets its genomes by it
+        ["skip"] = 0,
+        ["levelSeconds"] = 90,    // journey engine: seconds per level (world)              // "Next fractal" count; every page offsets its genomes by it
         ["debug"] = false,
         // host only (same keys and defaults as linux/src/settings.cpp)
         ["pauseWhenCovered"] = true,

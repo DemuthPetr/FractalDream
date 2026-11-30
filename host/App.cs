@@ -420,7 +420,8 @@ sealed class App : ApplicationContext
 
         // ---- look ----
         var look = new ToolStripMenuItem("Look");
-        Radio(look, "engine", ("both", "Classic fractals and flames"), ("classic", "Classic fractals only"), ("flames", "Fractal flames only"));
+        Radio(look, "engine", ("both", "Classic fractals and flames"), ("classic", "Classic fractals only"), ("flames", "Fractal flames only"),
+            ("journey", "Journey: fly through 3D worlds"));
         look.DropDownItems.Add(new ToolStripSeparator());
         Radio(look, "style", ("varied", "Varied: many fractal families"), ("bold", "Bold: big shapes, deep blacks"), ("lace", "Lace: dense glowing filaments"));
         look.DropDownItems.Add(new ToolStripSeparator());

@@ -31,7 +31,7 @@ sealed class SettingsWindow : Form
     Button importMake, importCancel, copyReport;
     Panel confirm;
     ProgressBar importBar;
-    Control flameShareRow;
+    Control flameShareRow, levelRow;
     CheckBox pauseCovered, debug, remote, startWithWindows;
     ListView diagTable;
 
@@ -317,9 +317,12 @@ sealed class SettingsWindow : Form
 
         // ---- look ----
         Section("Look");
-        Row("Engine", Radios("engine", ("both", "Both, alternating"), ("classic", "Classic fractals"), ("flames", "Fractal flames")));
+        Row("Engine", Radios("engine", ("both", "Both, alternating"), ("classic", "Classic fractals"), ("flames", "Fractal flames"),
+                                   ("journey", "Journey: fly through 3D worlds, level after level")));
         flameShareRow = Slider("flameShare", 0, 1, 0.05, Pct);
         Row("Share of flames", flameShareRow);
+        levelRow = Slider("levelSeconds", 30, 300, 10, Secs);
+        Row("Journey level length", levelRow);
         Row("Classic style", Radios("style", ("varied", "Varied: Julia, Newton, Mandelbox, Kleinian, liquid, bold and lace"),
                                              ("bold", "Bold: big shapes, deep blacks"), ("lace", "Lace: dense glowing filaments")));
         Row("Brightness", Slider("brightness", 0.2, 1.8, 0.05, Pct));
@@ -477,6 +480,7 @@ sealed class SettingsWindow : Form
         videoStatus.Visible = video != "";
 
         flameShareRow.Enabled = ((string)s["engine"] ?? "both") == "both";
+        levelRow.Enabled = (string)s["engine"] == "journey" || curStory.StartsWith("trip:");
         pauseCovered.Checked = (bool?)s["pauseWhenCovered"] ?? true;
         debug.Checked = (bool?)s["debug"] ?? false;
         remote.Checked = (bool?)s["remoteDebugging"] ?? false;
