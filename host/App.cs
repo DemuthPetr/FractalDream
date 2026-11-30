@@ -214,6 +214,8 @@ sealed class App : ApplicationContext
     /// <summary>Stream quality for links: tallest screen × render scale, rounded up to a usual height.</summary>
     int VideoHeight()
     {
+        int chosen = (int)AppSettings.Num(settings.Values["videoQuality"]);
+        if (chosen > 0) return chosen;   // the user's choice (Video → Quality)
         int tallest = Screen.AllScreens.Max(s => s.Bounds.Height);
         double scale = Math.Clamp(AppSettings.Num(settings.Values["renderScale"], 0.6), 0.25, 1.0);
         int need = (int)Math.Round(tallest * scale);
@@ -234,8 +236,37 @@ sealed class App : ApplicationContext
         if (!string.IsNullOrEmpty(source)) recent.Add(source);
         foreach (var r in settings.Values["videoRecent"] as JsonArray ?? new JsonArray())
             if ((string)r != source && recent.Count < 10) recent.Add((string)r);
-        ApplySettings(new JsonObject { ["video"] = source ?? "", ["videoRecent"] = recent, ["videoStart"] = NowSec });
+        ApplySettings(new JsonObject
+        {
+            ["video"] = source ?? "", ["videoRecent"] = recent, ["videoStart"] = NowSec, ["videoState"] = "playing", ["videoPos"] = 0.0,
+        });
     }
+
+    // ---- play / pause / stop: shared state, so every screen holds or plays the same frame ----
+    public string VideoState => (string)settings.Values["videoState"] ?? "playing";
+
+    /// <summary>Holds the video where it is (the frame stays in the mix).</summary>
+    public void PauseVideo()
+    {
+        if (VideoState != "playing") return;
+        ApplySettings(new JsonObject { ["videoState"] = "paused", ["videoPos"] = (double)(NowSec - (long)AppSettings.Num(settings.Values["videoStart"])) });
+    }
+
+    /// <summary>Plays on from where it was paused, or from the start after Stop.</summary>
+    public void PlayVideo()
+    {
+        if (VideoState == "playing") return;
+        double pos = VideoState == "paused" ? AppSettings.Num(settings.Values["videoPos"]) : 0;
+        ApplySettings(new JsonObject { ["videoState"] = "playing", ["videoStart"] = NowSec - (long)Math.Round(pos) });
+    }
+
+    public void TogglePlayVideo() { if (VideoState == "playing") PauseVideo(); else PlayVideo(); }
+
+    /// <summary>Stops and rewinds: fractals only until Play (the video stays selected, nothing more is streamed).</summary>
+    public void StopVideo() => ApplySettings(new JsonObject { ["videoState"] = "stopped", ["videoPos"] = 0.0 });
+
+    public static readonly int[] VideoQualities = { 0, 360, 480, 720, 1080, 1440, 2160 };
+    public static string QualityLabel(int q) => q <= 0 ? "Auto" : q == 2160 ? "2160p (4K)" : $"{q}p";
 
     public void ClearVideoHistory() => ApplySettings(new JsonObject { ["videoRecent"] = new JsonArray() });
 
@@ -398,6 +429,20 @@ sealed class App : ApplicationContext
             video.DropDownItems.Add(Item(label, () => SetVideo(vid), id == curVideo));
         }
         video.DropDownItems.Add(new ToolStripSeparator());
+        string vstate = VideoState;
+        video.DropDownItems.Add(new ToolStripMenuItem(vstate == "playing" ? "Pause" : "Play", null, (_, _) => TogglePlayVideo()) { Enabled = curVideo != "" });
+        video.DropDownItems.Add(new ToolStripMenuItem("Stop", null, (_, _) => StopVideo()) { Enabled = curVideo != "" && vstate != "stopped" });
+        if (curVideo != "" && vstate != "playing") video.Text = $"Video  ({vstate})";
+        var quality = new ToolStripMenuItem("Quality");
+        int q = (int)AppSettings.Num(v["videoQuality"]);
+        foreach (int option in VideoQualities)
+        {
+            int o = option;
+            quality.DropDownItems.Add(Item(QualityLabel(o), () => ApplySettings(new JsonObject { ["videoQuality"] = o }), q == o));
+        }
+        quality.Text = $"Quality  ({QualityLabel(q)})";
+        quality.ToolTipText = "For links: the highest video resolution to stream. Auto = your tallest screen × render resolution.";
+        video.DropDownItems.Add(quality);
         Number(video, "Video mix", "videoMix", new[] { 0.25, 0.5, 0.75, 1 }, x => x >= 1 ? "Video only" : Pct(x)).Enabled = curVideo != "";
         video.DropDownItems.Add(Item("Add a file or a link…", ShowSettings));
         video.DropDownItems.Add(new ToolStripMenuItem("Clear the history", null, (_, _) => ClearVideoHistory())

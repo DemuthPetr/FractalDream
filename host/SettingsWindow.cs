@@ -25,7 +25,8 @@ sealed class SettingsWindow : Form
     readonly WebView2 preview = new() { DefaultBackgroundColor = Color.Black };
     readonly AspectBox previewBox;
 
-    ComboBox story, tripSubstance, tripDose, tripLength, videoPick;
+    ComboBox story, tripSubstance, tripDose, tripLength, videoPick, videoQuality;
+    Button videoPlay, videoStop;
     Label storyDesc, tripAbout, videoStatus, confirmText, importText, toolsNote, diagHost, cdpNote;
     TextBox videoLink, importSrc, importName;
     Button importMake, importCancel, copyReport;
@@ -259,6 +260,14 @@ sealed class SettingsWindow : Form
         linkRow.Controls.Add(Btn("Play link", PlayLink), 1, 0);
         Row(null, linkRow);
         Row(null, videoStatus = Note());
+        videoPlay = Btn("Pause", () => { app.TogglePlayVideo(); PushState(); });
+        videoStop = Btn("Stop", () => { app.StopVideo(); PushState(); });
+        videoQuality = Combo();
+        videoQuality.Width = 130;
+        foreach (int q in App.VideoQualities) videoQuality.Items.Add(new Item(App.QualityLabel(q), q));
+        videoQuality.SelectionChangeCommitted += (_, _) => Change(new JsonObject { ["videoQuality"] = (int)((Item)videoQuality.SelectedItem).Value });
+        var qualityLabel = new Label { Text = "Quality", AutoSize = true, Margin = new Padding(16, 8, 3, 3) };
+        Row(null, Buttons(videoPlay, videoStop, qualityLabel, videoQuality));
         Row("Video mix", Slider("videoMix", 0, 1, 0.05, v => v <= 0 ? "fractals" : v >= 1 ? "video" : Pct(v)));
         Row(null, Note("Plays a video inside the wallpaper, silent and looping, in step on every screen. Trails, flight " +
                        "and colour run over it; in the middle both are blended. Stories can change the mix. Links are " +
@@ -478,6 +487,13 @@ sealed class SettingsWindow : Form
         videoStatus.Text = video == "" ? "" : (string)vs?["status"] ?? "";
         videoStatus.ForeColor = verr ? Color.Firebrick : SystemColors.GrayText;
         videoStatus.Visible = video != "";
+        string vstate = (string)s["videoState"] ?? "playing";
+        if (video != "" && vstate != "playing") videoStatus.Text = (vstate == "paused" ? "Paused. " : "Stopped. ") + videoStatus.Text;
+        videoPlay.Text = vstate == "playing" ? "Pause" : "Play";
+        videoPlay.Enabled = video != "";
+        videoStop.Enabled = video != "" && vstate != "stopped";
+        int quality = (int)AppSettings.Num(s["videoQuality"]);
+        videoQuality.SelectedIndex = Math.Max(0, Array.IndexOf(App.VideoQualities, quality));
 
         flameShareRow.Enabled = ((string)s["engine"] ?? "both") == "both";
         levelRow.Enabled = (string)s["engine"] == "journey" || curStory.StartsWith("trip:");

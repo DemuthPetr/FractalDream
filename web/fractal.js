@@ -26,6 +26,8 @@ const DEFAULT_SETTINGS = {
   videoSrc: '',          // video to mix in, a URL the host serves (CORS-enabled); '' = none
   videoMix: 0.5,         // 0 = fractals only, 0.5 = both (screen blend), 1 = video only (a story's `video` overrides)
   videoStart: 0,         // epoch seconds: video time = (now - videoStart) mod duration, the same on every screen
+  videoState: 'playing', // playing | paused (held at videoPos, still mixed in) | stopped (not playing, not mixed in)
+  videoPos: 0,           // seconds since videoStart where a paused video is held (the page applies mod duration)
   skip: 0,               // host's "Next fractal" count: genome offset, the same for every page (screens, preview)
 };
 
@@ -771,7 +773,7 @@ function frame(nowMs) {
   const eA = isFlame(gi, fx), eB = isFlame(gi + 1, fx);
   const wFlame = eA + (eB - eA) * m;
   const vOn = videoTexture();
-  const vMix = vOn ? Math.min(1, Math.max(0, fx.video >= 0 ? fx.video : settings.videoMix)) : 0;
+  const vMix = vOn && settings.videoState !== 'stopped' ? Math.min(1, Math.max(0, fx.video >= 0 ? fx.video : settings.videoMix)) : 0;
   if (vOn && nowSec - videoSyncAt > 1) { videoSyncAt = nowSec; syncVideo(false); }
   const vOnly = vMix >= 0.999;   // nothing of the fractals shows: skip their passes
   // journey weight: a story's `journey` or the engine setting; a ramp crossfades only in its middle part
@@ -909,11 +911,22 @@ function setVideo(src) {
   }
   el.src = src;
   video.el = el;
-  if (!paused) el.play().catch(() => {});
+  if (!paused && videoPlaying()) el.play().catch(() => {});
 }
+const videoPlaying = () => (settings.videoState || 'playing') === 'playing';
 function syncVideo(force) {
   const el = video.el, d = el && el.duration;
   if (!el || !video.ready || !isFinite(d) || d <= 0) return;
+  if (!videoPlaying()) {
+    // paused: every screen holds the same frame; stopped: nothing plays (the mix is 0)
+    if (!el.paused) el.pause();
+    if (settings.videoState === 'paused') {
+      const hold = (((settings.videoPos || 0) % d) + d) % d;
+      if (Math.abs(el.currentTime - hold) > 0.05) el.currentTime = hold;
+    }
+    return;
+  }
+  if (el.paused && !paused) el.play().catch(() => {});
   const want = (((Date.now() / 1000 - (settings.videoStart || 0)) % d) + d) % d;
   let err = el.currentTime - want;
   if (err > d / 2) err -= d; else if (err < -d / 2) err += d;
@@ -980,7 +993,7 @@ function sendStats() {
 function setPaused(p) {
   if (p === paused) return;
   paused = p;
-  if (video.el) { if (paused) video.el.pause(); else { video.el.play().catch(() => {}); syncVideo(true); } }
+  if (video.el) { if (paused) video.el.pause(); else { if (videoPlaying()) video.el.play().catch(() => {}); syncVideo(true); } }
   if (!paused) { targets.fresh = true; diag.lastTs = 0; requestAnimationFrame(loop); }
   else updateDebug();
 }
@@ -1025,7 +1038,7 @@ function applySettings(next) {
   if (settings.mode !== oldMode) variedCache.clear();
   loadStory(settings.story);
   setVideo(settings.videoSrc || '');
-  if (video.ready && next.videoStart !== undefined) syncVideo(true);
+  if (video.ready && (next.videoStart !== undefined || next.videoState !== undefined || next.videoPos !== undefined)) syncVideo(true);
   updateDebug();
 }
 

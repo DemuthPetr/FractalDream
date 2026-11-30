@@ -35,6 +35,8 @@ sealed class AppSettings
         ["flyPace"] = 1.0,
         ["videoMix"] = 0.5,
         ["videoStart"] = 0,
+        ["videoState"] = "playing", // playing | paused | stopped (same on every screen)
+        ["videoPos"] = 0.0,         // seconds since videoStart where a paused video is held
         ["skip"] = 0,
         ["levelSeconds"] = 90,    // journey engine: seconds per level (world)              // "Next fractal" count; every page offsets its genomes by it
         ["debug"] = false,
@@ -43,6 +45,7 @@ sealed class AppSettings
         ["remoteDebugging"] = false,
         ["video"] = "",            // "" | "file:<path>" | "url:<link>"; the pages get videoSrc from VideoServer
         ["videoRecent"] = new JsonArray(),
+        ["videoQuality"] = 0,       // links: max video height (360…2160); 0 = auto (tallest screen × render scale)
     };
 
     public JsonObject Values { get; private set; } = (JsonObject)Defaults.DeepClone();
