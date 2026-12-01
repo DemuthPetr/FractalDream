@@ -32,6 +32,13 @@ public:
     bool plasmaMode() const { return m_plasmaMode; }
     void setVideo(const QString &source);   // "" | "file:<path>" | "url:<link>", remembered in videoRecent
     void clearVideoHistory();               // forgets videoRecent; the playing video stays
+    QString videoState() const;             // playing | paused | stopped
+    void pauseVideo();                      // holds the frame (it stays in the mix)
+    void playVideo();                       // on from where it was paused, or from the start after Stop
+    void togglePlayVideo();
+    void stopVideo();                       // rewinds; fractals only until Play
+    static const QList<int> &videoQualities();   // 0 = auto, then max heights
+    static QString qualityLabel(int q);
     QString iconPath() const;
     QJsonObject diagnostics() const;
     static double previewAspect(const QString &mode);   // shape of what the wallpaper shows: all screens (span) or one screen

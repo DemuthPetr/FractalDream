@@ -18,8 +18,9 @@ WallpaperItem {
     readonly property var sharedKeys: ["MultiMonitor", "Speed", "HoldSeconds", "MorphSeconds", "Brightness",
                                        "RenderScale", "Trail", "Fps", "Story", "StoryStart", "StoryPace",
                                        "Vignette", "Engine", "FlameShare", "Style", "Debug", "PauseWhenCovered", "Skip",
-                                       "Fly", "FlyPace", "Paused", "VideoSrc", "VideoMix", "VideoStart", "LevelSeconds"]
-    readonly property var stringKeys: ["Story", "Engine", "Style", "VideoSrc"]
+                                       "Fly", "FlyPace", "Paused", "VideoSrc", "VideoMix", "VideoStart", "LevelSeconds",
+                                       "VideoState", "VideoPos"]
+    readonly property var stringKeys: ["Story", "Engine", "Style", "VideoSrc", "VideoState"]
     readonly property var boolKeys: ["Debug", "PauseWhenCovered", "Paused"]
     property bool applyingShared: false
     property string seenStamp: ""
@@ -109,6 +110,7 @@ WallpaperItem {
             fly: Number(c.Fly) || 0, flyPace: Number(c.FlyPace) || 1, skip: Number(c.Skip) || 0,
             levelSeconds: Number(c.LevelSeconds) || 90,
             videoSrc: String(c.VideoSrc || ""), videoMix: Number(c.VideoMix), videoStart: Number(c.VideoStart) || 0,
+            videoState: String(c.VideoState || "playing"), videoPos: Number(c.VideoPos) || 0,
         }
     }
 

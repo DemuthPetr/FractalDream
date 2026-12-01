@@ -260,6 +260,8 @@ void App::sendToPages()
 // Stream quality for links: the frames go through the trail pass at render scale, so more is wasted.
 int App::videoHeight() const
 {
+    if (const int chosen = m_settings.values.value("videoQuality").toInt(); chosen > 0)
+        return chosen;   // the user's choice (Video → Quality)
     int tallest = 0;
     for (QScreen *s : QGuiApplication::screens())
         tallest = qMax(tallest, qRound(s->geometry().height() * s->devicePixelRatio()));
@@ -292,8 +294,38 @@ void App::setVideo(const QString &source)
     for (const QJsonValue &r : m_settings.values.value("videoRecent").toArray())
         if (r.toString() != source && recent.size() < 10)
             recent.append(r);
-    applySettings({{"video", source}, {"videoRecent", recent}, {"videoStart", nowSec()}});
+    applySettings({{"video", source}, {"videoRecent", recent}, {"videoStart", nowSec()}, {"videoState", "playing"}, {"videoPos", 0.0}});
 }
+
+// ---- play / pause / stop: shared state, so every screen holds or plays the same frame ----
+QString App::videoState() const { return m_settings.values.value("videoState").toString("playing"); }
+
+void App::pauseVideo()
+{
+    if (videoState() != "playing")
+        return;
+    applySettings({{"videoState", "paused"}, {"videoPos", double(nowSec() - qint64(m_settings.values.value("videoStart").toDouble()))}});
+}
+
+void App::playVideo()
+{
+    if (videoState() == "playing")
+        return;
+    const double pos = videoState() == "paused" ? m_settings.values.value("videoPos").toDouble() : 0;
+    applySettings({{"videoState", "playing"}, {"videoStart", double(nowSec() - qRound64(pos))}});
+}
+
+void App::togglePlayVideo() { videoState() == "playing" ? pauseVideo() : playVideo(); }
+
+void App::stopVideo() { applySettings({{"videoState", "stopped"}, {"videoPos", 0.0}}); }
+
+const QList<int> &App::videoQualities()
+{
+    static const QList<int> q = {0, 360, 480, 720, 1080, 1440, 2160};
+    return q;
+}
+
+QString App::qualityLabel(int q) { return q <= 0 ? QStringLiteral("Auto") : q == 2160 ? QStringLiteral("2160p (4K)") : QStringLiteral("%1p").arg(q); }
 
 void App::restartStory() { applySettings({{"storyStart", nowSec()}}); }
 
@@ -495,8 +527,25 @@ void App::buildMenu()
         a->setChecked(id == curVideo);
         videoGroup->addAction(a);
     }
-    videoMenu->setTitle(curVideo.isEmpty() ? QStringLiteral("Video  (none)") : QStringLiteral("Video  (playing)"));
+    const QString vstate = videoState();
+    videoMenu->setTitle(curVideo.isEmpty() ? QStringLiteral("Video  (none)") : QStringLiteral("Video  (%1)").arg(vstate));
     videoMenu->addSeparator();
+    videoMenu->addAction(QIcon::fromTheme(vstate == "playing" ? "media-playback-pause" : "media-playback-start"),
+                         vstate == "playing" ? "Pause" : "Play", this, &App::togglePlayVideo)
+        ->setEnabled(!curVideo.isEmpty());
+    videoMenu->addAction(QIcon::fromTheme("media-playback-stop"), "Stop", this, &App::stopVideo)
+        ->setEnabled(!curVideo.isEmpty() && vstate != "stopped");
+    const int quality = v.value("videoQuality").toInt();
+    QMenu *qualityMenu = videoMenu->addMenu(QStringLiteral("Quality  (%1)").arg(qualityLabel(quality)));
+    qualityMenu->setToolTipsVisible(true);
+    qualityMenu->menuAction()->setToolTip("For links: the highest video resolution to stream. Auto = your tallest screen × render resolution.");
+    auto *qualityGroup = new QActionGroup(qualityMenu);
+    for (int q : videoQualities()) {
+        QAction *a = qualityMenu->addAction(qualityLabel(q), this, [this, q] { applySettings({{"videoQuality", q}}); });
+        a->setCheckable(true);
+        a->setChecked(q == quality);
+        qualityGroup->addAction(a);
+    }
     number(videoMenu, "Video mix", "videoMix", {0.25, 0.5, 0.75, 1}, [pct](double x) {
         return x >= 1 ? QStringLiteral("Video only") : pct(x);
     })->setEnabled(!curVideo.isEmpty());

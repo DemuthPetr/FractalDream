@@ -67,6 +67,8 @@ private:
     QProgressBar *m_videoBar;
     QWidget *m_flameShareRow;
     QWidget *m_levelRow;
+    QPushButton *m_videoPlay, *m_videoStop;
+    QComboBox *m_videoQuality;
     QCheckBox *m_pauseCovered, *m_debug, *m_remote, *m_login;
     QLabel *m_diagHost, *m_cdpNote;
     QTableWidget *m_diagTable;

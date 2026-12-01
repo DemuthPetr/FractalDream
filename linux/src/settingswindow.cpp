@@ -238,6 +238,22 @@ SettingsWindow::SettingsWindow(App *app) : m_app(app), m_previewBridge(new HostB
     f->addRow(linkRow);
     m_videoStatus = note({});
     f->addRow(m_videoStatus);
+    m_videoPlay = new QPushButton;
+    connect(m_videoPlay, &QPushButton::clicked, this, [this] { m_app->togglePlayVideo(); pushState(); });
+    m_videoStop = new QPushButton(QIcon::fromTheme("media-playback-stop"), "Stop");
+    connect(m_videoStop, &QPushButton::clicked, this, [this] { m_app->stopVideo(); pushState(); });
+    m_videoQuality = new QComboBox;
+    for (int q : App::videoQualities())
+        m_videoQuality->addItem(App::qualityLabel(q), q);
+    m_videoQuality->setToolTip("For links: the highest video resolution to stream. Auto = your tallest screen × render resolution.");
+    connect(m_videoQuality, &QComboBox::activated, this, [this] { change({{"videoQuality", m_videoQuality->currentData().toInt()}}); });
+    auto *playRow = new QHBoxLayout;
+    playRow->addWidget(m_videoPlay);
+    playRow->addWidget(m_videoStop);
+    playRow->addStretch(1);
+    playRow->addWidget(new QLabel("Quality"));
+    playRow->addWidget(m_videoQuality);
+    f->addRow(playRow);
     f->addRow("Video mix", slider("videoMix", 0, 1, 0.05, [](double v) {
         return v <= 0 ? QStringLiteral("fractals") : v >= 1 ? QStringLiteral("video") : pct(v);
     }));
@@ -583,7 +599,14 @@ void SettingsWindow::render()
         m_videoPick->addItem(QIcon::fromTheme("edit-clear-history"), "Clear the history", QStringLiteral("?clear"));
     m_videoPick->setCurrentIndex(qMax(0, m_videoPick->findData(video)));
     const QJsonObject vs = state.value("video").toObject();
-    m_videoStatus->setText(video.isEmpty() ? QString() : vs.value("status").toString().toHtmlEscaped());
+    const QString vstate = s.value("videoState").toString("playing");
+    const QString prefix = vstate == "paused" ? QStringLiteral("Paused. ") : vstate == "stopped" ? QStringLiteral("Stopped. ") : QString();
+    m_videoStatus->setText(video.isEmpty() ? QString() : (prefix + vs.value("status").toString()).toHtmlEscaped());
+    m_videoPlay->setIcon(QIcon::fromTheme(vstate == "playing" ? "media-playback-pause" : "media-playback-start"));
+    m_videoPlay->setText(vstate == "playing" ? "Pause" : "Play");
+    m_videoPlay->setEnabled(!video.isEmpty());
+    m_videoStop->setEnabled(!video.isEmpty() && vstate != "stopped");
+    m_videoQuality->setCurrentIndex(qMax(0, m_videoQuality->findData(s.value("videoQuality").toInt())));
     m_videoStatus->setStyleSheet(vs.value("error").toBool() ? "color: #d65050;" : QString());
     m_videoStatus->setEnabled(vs.value("error").toBool());   // errors not dimmed
     m_videoStatus->setVisible(!video.isEmpty());
