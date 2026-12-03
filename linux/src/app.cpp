@@ -294,7 +294,10 @@ void App::setVideo(const QString &source)
     for (const QJsonValue &r : m_settings.values.value("videoRecent").toArray())
         if (r.toString() != source && recent.size() < 10)
             recent.append(r);
-    applySettings({{"video", source}, {"videoRecent", recent}, {"videoStart", nowSec()}, {"videoState", "playing"}, {"videoPos", 0.0}});
+    QJsonObject change{{"video", source}, {"videoRecent", recent}, {"videoStart", nowSec()}, {"videoState", "playing"}, {"videoPos", 0.0}};
+    if (!source.isEmpty() && m_settings.values.value("videoMix").toDouble() <= 0)
+        change.insert("videoMix", 0.5);   // a mix of 0 would show nothing of the chosen video
+    applySettings(change);
 }
 
 // ---- play / pause / stop: shared state, so every screen holds or plays the same frame ----
