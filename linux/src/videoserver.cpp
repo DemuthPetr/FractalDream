@@ -133,6 +133,7 @@ void VideoServer::resolve()
         p->deleteLater();
         if (gen != m_gen)
             return;
+        m_ytdlp = nullptr;   // fetch() waits while it is set; the QPointer only clears after deleteLater
         const QJsonObject j = QJsonDocument::fromJson(p->readAllStandardOutput()).object();
         const QString url = j.value("url").toString();
         if (code != 0 || url.isEmpty()) {
@@ -141,6 +142,7 @@ void VideoServer::resolve()
             return;
         }
         m_stream = QUrl(url);
+        ++m_urlGen;
         m_headers.clear();
         const QJsonObject hdr = j.value("http_headers").toObject();
         for (auto it = hdr.begin(); it != hdr.end(); ++it)
@@ -205,19 +207,23 @@ void VideoServer::fetch(qint64 b)
         req.setRawHeader(it.key(), it.value());
     req.setRawHeader("Range", QStringLiteral("bytes=%1-%2").arg(b * Block).arg(qMin(m_size, (b + 1) * Block) - 1).toLatin1());
     QNetworkReply *r = m_net->get(req);
-    const int gen = m_gen;
-    connect(r, &QNetworkReply::finished, this, [this, r, b, gen] {
+    const int gen = m_gen, url = m_urlGen;
+    connect(r, &QNetworkReply::finished, this, [this, r, b, gen, url] {
         r->deleteLater();
         if (gen == m_gen)
-            fetchDone(b, r);
+            fetchDone(b, r, url);
     });
 }
 
-void VideoServer::fetchDone(qint64 b, QNetworkReply *r)
+void VideoServer::fetchDone(qint64 b, QNetworkReply *r, int url)
 {
     m_inFlight.remove(b);
     const int http = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     if (r->error() != QNetworkReply::NoError || http != 206) {
+        // YouTube now and then refuses a fresh URL (403). The other blocks in flight with the same URL
+        // fail too: count that once, and fetch again when the new URL arrives.
+        if (url != m_urlGen || m_ytdlp)
+            return;
         // 403 / 410: the stream URL expired (they last some hours) -> ask yt-dlp again
         if (++m_failures > 5) {
             setStatus("The stream stopped: " + r->errorString(), true);

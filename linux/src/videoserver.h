@@ -54,7 +54,7 @@ private:
     void resolve();
     void probeSize();
     void fetch(qint64 block);
-    void fetchDone(qint64 block, QNetworkReply *r);
+    void fetchDone(qint64 block, QNetworkReply *r, int url);
     QByteArray block(qint64 b);   // cached block (touches the LRU) or empty
 
     QTcpServer *m_server;
@@ -70,6 +70,7 @@ private:
     // link
     QPointer<QProcess> m_ytdlp;
     QUrl m_stream;
+    int m_urlGen = 0;            // bumps with every resolved stream URL; replies for an older one are stale
     QMap<QByteArray, QByteArray> m_headers;
     QString m_title, m_mime = "video/mp4";
     qint64 m_size = -1;          // bytes of the stream / file
