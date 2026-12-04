@@ -9,7 +9,9 @@
 WallpaperWindow::WallpaperWindow(QScreen *screen, const QRect &field, int index)
     : m_screen(screen), m_rect(screen->geometry()), m_index(index), m_bridge(new HostBridge(this))
 {
-    setWindowFlags(Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus | Qt::WindowStaysOnBottomHint);
+    // Transparent for input: clicks reach the compositor's desktop (root menu in Window Maker / wlmaker).
+    setWindowFlags(Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus | Qt::WindowStaysOnBottomHint
+                   | Qt::WindowTransparentForInput);
     setAttribute(Qt::WA_ShowWithoutActivating);
     setWindowTitle(QStringLiteral("Fractal Dream %1").arg(index));
     setContextMenuPolicy(Qt::NoContextMenu);
