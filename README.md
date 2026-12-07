@@ -10,8 +10,8 @@ Electric Sheep. It runs on **Windows**, on **any Linux desktop** (tray app), and
   cathedrals) that sinks into ever finer detail, then passes through a portal into the next world. Levels go
   through seven depths, from *Surface* to *Source*, each stranger than the last. Trips fly here in their
   flight and hyperspace phases.
-- **Two classic styles**: *Bold* (big graphic shapes, deep blacks) and *Lace* (dense glowing filaments
-  that fill the screen).
+- **Three classic styles**: *Varied* (the default: Julia, Newton, Mandelbox, Kleinian and liquid families,
+  each framed by a camera probe), *Bold* (big graphic shapes, deep blacks) and *Lace* (dense glowing filaments).
 - **Multi-monitor**: **Span** (one image across all), **Mirror**, or **Independent**. Screens stay in
   sync without talking to each other.
 - **Stories**: looping trip arcs (onset → peak → afterglow, form constants, breakthrough, mushroom
@@ -21,6 +21,22 @@ Electric Sheep. It runs on **Windows**, on **any Linux desktop** (tray app), and
   and size first, then are streamed; nothing is saved.
 - Pauses on screens covered by a maximised or fullscreen window (games), and when the session locks.
 - **Diagnostics**: debug overlay (FPS, timings, story values), per-screen stats, optional DevTools.
+
+## Screenshots
+Taken from the running Windows wallpaper (1920×1200, render resolution 100 %).
+
+| | |
+|---|---|
+| ![Varied: Newton basins](docs/screenshots/varied-newton.jpg) | ![Varied: kaleidoscope](docs/screenshots/varied-kaleidoscope.jpg) |
+| *Varied style: spiralling basins* | *Varied style: a kaleidoscope* |
+| ![Fractal flame: spiral](docs/screenshots/flame-spiral.jpg) | ![Fractal flame: orb](docs/screenshots/flame-orb.jpg) |
+| *Fractal flame: a glowing spiral* | *Fractal flame: an orb of filaments* |
+| ![Journey: star](docs/screenshots/journey-star.jpg) | ![Journey: cave](docs/screenshots/journey-cave.jpg) |
+| *Journey: a structure floating in space* | *Journey: deep in a cave world* |
+| ![Varied: mandala](docs/screenshots/varied-mandala.jpg) | ![Lace](docs/screenshots/lace.jpg) |
+| *Varied style: a liquid mandala* | *Lace style: dense glowing filaments* |
+| ![Trip simulator: DMT breakthrough](docs/screenshots/trip-dmt-breakthrough.jpg) | ![Settings window](docs/screenshots/settings-window.png) |
+| *Trip simulator: DMT, the breakthrough* | *Windows: the Settings window with live preview* |
 
 ## Windows
 Windows 10/11, .NET 8 Desktop Runtime, WebView2 Runtime (preinstalled on current Windows).
@@ -72,7 +88,7 @@ about stories.
 ## Layout
 | Path | What |
 |---|---|
-| `web/` | Shared renderer (WebGL2), settings page, stories. Used unchanged by all three hosts. |
+| `web/` | Shared renderer (WebGL2) and stories. Used unchanged by all three hosts; each host has a native settings window. |
 | `analyzer/` | Shared video → story analyzer (stdlib Python + ffmpeg, yt-dlp for links). |
 | `host/` | Windows tray app (C# .NET 8, WebView2). |
 | `linux/` | Linux tray app (C++ Qt 6, Qt WebEngine). |

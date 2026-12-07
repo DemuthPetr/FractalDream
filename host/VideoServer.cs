@@ -193,6 +193,7 @@ sealed class VideoServer
                     var data = await r.Content.ReadAsByteArrayAsync();
                     if (g != gen) break;
                     failures = 0;
+                    if (Error) SetStatus($"Streaming {title}", false);   // recovered (e.g. after a burst of 403s)
                     inFlight.Remove(b);
                     cache[b] = data;
                     lru.AddLast(b);

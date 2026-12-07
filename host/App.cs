@@ -236,10 +236,13 @@ sealed class App : ApplicationContext
         if (!string.IsNullOrEmpty(source)) recent.Add(source);
         foreach (var r in settings.Values["videoRecent"] as JsonArray ?? new JsonArray())
             if ((string)r != source && recent.Count < 10) recent.Add((string)r);
-        ApplySettings(new JsonObject
+        var change = new JsonObject
         {
             ["video"] = source ?? "", ["videoRecent"] = recent, ["videoStart"] = NowSec, ["videoState"] = "playing", ["videoPos"] = 0.0,
-        });
+        };
+        // a mix of 0 shows nothing of the video, so a chosen video would look broken (as on Linux, ffca2e8)
+        if (!string.IsNullOrEmpty(source) && AppSettings.Num(settings.Values["videoMix"], 0.5) <= 0) change["videoMix"] = 0.5;
+        ApplySettings(change);
     }
 
     // ---- play / pause / stop: shared state, so every screen holds or plays the same frame ----
