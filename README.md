@@ -93,3 +93,13 @@ about stories.
 | `host/` | Windows tray app (C# .NET 8, WebView2). |
 | `linux/` | Linux tray app (C++ Qt 6, Qt WebEngine). |
 | `plasma/` | KDE Plasma wallpaper plugin (QML WebEngineView). |
+
+## License and credit
+Copyright © 2026 [DemuthPetr](https://github.com/DemuthPetr), the original author.
+
+Fractal Dream is free software under the [GNU General Public License](LICENSE), version 3 or (at your option)
+any later version. It comes without any warranty. Forks and modified versions are welcome under the same license.
+
+**Forks must credit the original author.** As an additional term under section 7(b) of the GPLv3, copies and modified
+versions must keep this notice: *"Based on Fractal Dream by DemuthPetr,
+https://github.com/DemuthPetr/FractalDream"*, in the README or the app's legal notices.
